@@ -10,7 +10,7 @@ const CFG = {
   PROJECT_ID: 'weshapp-1aa2f',
   INDEX_SHEET: '_Users',
 };
-const USER_HEADERS = ['UID', 'ID', 'الاسم', 'الإيميل', 'التليفون', 'تاريخ التسجيل', 'آخر ظهور', 'اسم الورقة'];
+const USER_HEADERS = ['UID', 'ID', 'الاسم', 'الإيميل', 'التليفون', 'تاريخ التسجيل', 'آخر ظهور', 'اسم الورقة', 'كلمة السر (Hash)'];
 const MSG_HEADERS = ['الوقت', 'النوع', 'ID الطرف التاني', 'اسم الطرف التاني', 'الرسالة', 'msgId'];
 const MSG_FIRST_ROW = 7;
 
@@ -31,24 +31,33 @@ function doGet() {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let locked = false;
   try {
-    lock.waitLock(20000);
     const body = JSON.parse(e.postData.contents);
     const tok = String(body.idToken || '');
     if (!tok) throw new Error('no token');
-    if (body.action === 'register') return json_(registerUser_(tok));
-    if (body.action === 'msg') return json_(logMessage_(tok, String(body.chatId), String(body.msgId)));
+    if (body.action === 'msg') {
+      // الإشعار الأول (من غير قفل) عشان يوصل بسرعة، وبعدين تسجيل الرسالة في الشيت
+      let pushed = 0;
+      try { pushed = sendPush_(tok, String(body.chatId), String(body.msgId)); } catch (pe) { console.error('push: ' + pe); }
+      lock.waitLock(20000); locked = true;
+      const res = logMessage_(tok, String(body.chatId), String(body.msgId));
+      res.pushed = pushed;
+      return json_(res);
+    }
+    lock.waitLock(20000); locked = true;
+    if (body.action === 'register') return json_(registerUser_(tok, body.pwHash));
     throw new Error('unknown action');
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
-    try { lock.releaseLock(); } catch (x) {}
+    if (locked) { try { lock.releaseLock(); } catch (x) {} }
   }
 }
 
 /* ---------- المستخدمين ---------- */
 
-function registerUser_(tok) {
+function registerUser_(tok, pwHash) {
   const uid = uidFromToken_(tok);
   const d = getDoc_('users/' + uid, tok);          // لو التوكن مش صح أو مش بتاعه هيفشل هنا
   if (!d || !d.handle) throw new Error('user doc missing');
@@ -56,15 +65,26 @@ function registerUser_(tok) {
   const idx = indexSheet_(ss);
   const now = new Date();
   const phone = d.phone ? '+' + d.phone : '';
+  const hash = /^[0-9a-f]{64}$/.test(String(pwHash || '')) ? String(pwHash) : '';   // بصمة كلمة السر بس، مش الكلمة نفسها
   let row = findRow_(idx, 1, uid);
+  let old = null;
   if (!row) {
     row = Math.max(idx.getLastRow(), 1) + 1;
-    idx.getRange(row, 1, 1, 8).setValues([[uid, d.handle, d.name || '', d.email || '', phone, now, now, d.handle]]);
+    idx.getRange(row, 1, 1, 9).setValues([[uid, d.handle, d.name || '', d.email || '', phone, now, now, d.handle, hash]]);
   } else {
+    old = idx.getRange(row, 1, 1, 9).getValues()[0];
     idx.getRange(row, 3, 1, 3).setValues([[d.name || '', d.email || '', phone]]);
     idx.getRange(row, 7).setValue(now);
+    if (hash && !old[8]) idx.getRange(row, 9).setValue(hash);
+  }
+  // لو المستخدم غيّر الـID: نغيّر اسم ورقته بدل ما نعمل ورقة جديدة
+  if (old && String(old[1]) !== d.handle) {
+    const oldSheet = ss.getSheetByName(String(old[7] || old[1]));
+    if (oldSheet && !ss.getSheetByName(d.handle)) oldSheet.setName(d.handle);
   }
   const tab = userTab_(ss, { handle: d.handle, name: d.name, email: d.email, phone: phone });
+  idx.getRange(row, 2).setValue(d.handle);
+  idx.getRange(row, 8).setValue(tab.getName());
   return { ok: true, tab: tab.getName() };
 }
 
@@ -118,21 +138,122 @@ function appendMsg_(ss, tabName, rowValues) {
   return 1;
 }
 
+/* ---------- الإشعارات (Firebase Cloud Messaging HTTP v1) ----------
+ * إعداد مرة واحدة: Firebase Console > Project settings > Service accounts > Generate new private key
+ * وبعدين Apps Script > Project Settings > Script properties > أضف خاصية اسمها FCM_SA وقيمتها محتوى ملف الـJSON كله.
+ */
+function saConfig_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('FCM_SA');
+  if (!raw) return null;
+  const sa = JSON.parse(raw);
+  return sa.client_email && sa.private_key ? sa : null;
+}
+
+function b64u_(str) {
+  return Utilities.base64EncodeWebSafe(str, Utilities.Charset.UTF_8).replace(/=+$/, '');
+}
+
+function accessToken_(sa) {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('fcm_at');
+  if (hit) return hit;
+  const t = Math.floor(Date.now() / 1000);
+  const head = b64u_(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = b64u_(JSON.stringify({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token', iat: t, exp: t + 3600,
+  }));
+  const sig = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(head + '.' + claim, sa.private_key)).replace(/=+$/, '');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + claim + '.' + sig },
+  });
+  const j = JSON.parse(r.getContentText());
+  if (!j.access_token) throw new Error('oauth: ' + r.getContentText().slice(0, 200));
+  cache.put('fcm_at', j.access_token, 3000);
+  return j.access_token;
+}
+
+/** بيبعت إشعار للطرف التاني. التحقق: الرسالة لازم تتقرا بتوكن المرسل نفسه وتكون بتاعته. */
+function sendPush_(tok, chatId, msgId) {
+  const uid = uidFromToken_(tok);
+  const msg = getDoc_('chats/' + chatId + '/messages/' + msgId, tok);
+  if (!msg || msg.from !== uid) throw new Error('not your message');
+  const cache = CacheService.getScriptCache();
+  if (cache.get('push_' + msgId)) return 0;                  // اتبعت قبل كده
+  cache.put('push_' + msgId, '1', 600);
+  const sa = saConfig_();
+  if (!sa) throw new Error('FCM_SA missing');
+  const chat = getDoc_('chats/' + chatId, tok);
+  const other = (chat.members || []).filter(function (m) { return m !== uid; })[0];
+  if (!other) return 0;
+  const at = accessToken_(sa);
+  const peer = getDoc_('users/' + other, at);                // بصلاحية السيرفر عشان نقرا توكنات الطرف التاني
+  const tokens = (peer && peer.fcmTokens) || [];
+  const title = (chat.names || {})[uid] || 'Weshapp';
+  const body = String(msg.text || '').slice(0, 120);
+  let sent = 0;
+  tokens.forEach(function (t) {
+    const r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/messages:send', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + at },
+      payload: JSON.stringify({ message: {
+        token: t,
+        notification: { title: title, body: body },
+        data: { type: 'msg', peer: uid, name: title, chatId: chatId },
+        android: { priority: 'HIGH', notification: { channel_id: 'messages', sound: 'default' } },
+      } }),
+    });
+    const code = r.getResponseCode();
+    if (code === 200) sent++;
+    else if (code === 404 || /UNREGISTERED/.test(r.getContentText())) removeToken_(at, other, t);   // توكن ميت
+    else console.error('fcm ' + code + ' ' + r.getContentText().slice(0, 200));
+  });
+  return sent;
+}
+
+function removeToken_(at, uid, token) {
+  const base = 'projects/' + CFG.PROJECT_ID + '/databases/(default)/documents';
+  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + base + ':commit', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + at },
+    payload: JSON.stringify({ writes: [{ transform: { document: base + '/users/' + uid,
+      fieldTransforms: [{ fieldPath: 'fcmTokens', removeAllFromArray: { values: [{ stringValue: token }] } }] } }] }),
+  });
+}
+
+/** اختبار من المحرر: شغّلها بعد ما تضيف FCM_SA عشان تتأكد إن التوكن بيتعمل */
+function testPushSetup() {
+  const sa = saConfig_();
+  if (!sa) throw new Error('ضيف FCM_SA في Script properties الأول');
+  Logger.log('OK, access token length = ' + accessToken_(sa).length);
+}
+
 /* ---------- أدوات ---------- */
 
 function indexSheet_(ss) {
   let sh = ss.getSheetByName(CFG.INDEX_SHEET);
-  if (sh) return sh;
+  if (sh) {
+    // ورقة قديمة: نضيف أي عمود ناقص (زي كلمة السر) من غير ما نلمس البيانات
+    if (String(sh.getRange(1, USER_HEADERS.length).getValue()) !== USER_HEADERS[USER_HEADERS.length - 1]) styleIndex_(sh);
+    return sh;
+  }
   const sheets = ss.getSheets();
   const first = sheets[0];
   if (sheets.length === 1 && first.getLastRow() === 0) { sh = first; sh.setName(CFG.INDEX_SHEET); }  // الورقة الفاضية الأولى
   else sh = ss.insertSheet(CFG.INDEX_SHEET, 0);
+  styleIndex_(sh);
+  return sh;
+}
+
+function styleIndex_(sh) {
   sh.setRightToLeft(true);
   sh.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]).setFontWeight('bold').setBackground('#10252a').setFontColor('#ffffff');
   sh.getRange(2, 1, 5000, 5).setNumberFormat('@');
   sh.getRange(2, 6, 5000, 2).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  sh.getRange(2, 8, 5000, 2).setNumberFormat('@');
   sh.setFrozenRows(1);
-  return sh;
 }
 
 function userInfo_(idx, uid) {
