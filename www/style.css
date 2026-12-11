@@ -38,3 +38,10 @@ textarea{flex:1;resize:none}
 #extra{display:flex;flex-direction:column;gap:12px}
 main{overflow:auto;justify-content:safe center}
 #myid{display:block;color:#6cc9bd;font-size:13px;direction:ltr;text-align:right}
+#hm{position:fixed;inset:0;z-index:8;background:#000b;display:flex;align-items:center;justify-content:center;padding:24px}
+#hm .card{width:100%;max-width:360px;background:#17232a;border:1px solid #2a3b44;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:center}
+#hm .row{display:flex;gap:8px;justify-content:center}
+#hm button:disabled{opacity:.4}
+#hst{min-height:1.2em}
+#hst.ok{color:#35e6a0}
+#myid{cursor:pointer}
