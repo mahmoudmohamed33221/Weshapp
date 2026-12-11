@@ -23,43 +23,82 @@
 </main>
 <div id="busy" hidden><div class="spin"></div><p id="busyt"></p></div>
 <div id="toast" hidden></div>
-<div id="hm" hidden><div class="card">
+<div id="hm" class="modal" hidden><div class="card">
  <h3>الـID بتاعك</h3>
  <input id="hin" dir="ltr" autocapitalize="none" autocomplete="off" maxlength="20">
  <small id="hst"></small>
  <div class="row"><button id="hsave" disabled>حفظ</button><button id="hcopy" class="ghost">نسخ</button><button id="hcancel" class="ghost">إلغاء</button></div>
 </div></div>
 <section id="home" hidden>
- <header><b>Weshapp</b><button id="dots" aria-label="القائمة">⋮</button></header>
+ <header class="top"><h1 id="ttl">Weshapp</h1><button id="dots" class="ib" aria-label="القائمة" data-i="dots"></button></header>
  <div id="menu" hidden><button id="m-settings">الإعدادات</button></div>
  <div id="panes">
-  <div id="p-chats" class="pane"><ul id="list"></ul><button id="add">＋ محادثة جديدة</button></div>
-  <div id="p-status" class="pane" hidden><div class="empty"><span>◔</span>الحالات هتتضاف قريباً</div></div>
+  <div id="p-chats" class="pane">
+   <label class="search"><i data-i="search"></i><input id="q" type="search" placeholder="ابحث" autocomplete="off"></label>
+   <ul id="list"></ul>
+   <p id="hint" class="hint" hidden>مفيش محادثات لسه<br>دوس على الزرار الأخضر وابدأ كلام مع صاحبك</p>
+   <button id="add" aria-label="محادثة جديدة" data-i="newchat"></button>
+  </div>
+  <div id="p-status" class="pane" hidden>
+   <h2 class="sec">الحالة</h2>
+   <div class="mystat" id="addstat"><div class="avw"><div class="av" data-i="person"></div><span class="plus">+</span></div><div class="bd"><b>إضافة حالة</b><span>بتختفي بعد ٢٤ ساعة</span></div></div>
+   <h2 class="sec">الحالات الحديثة</h2>
+   <div class="stempty"><div class="rings"><span></span><span></span><span></span></div><b>مفيش حالات جديدة</b><p>لما صحابك يضيفوا حالات هتظهر هنا</p></div>
+   <button id="spen" class="fab2" aria-label="حالة نصية" data-i="pen"></button>
+   <button id="scam" class="fab" aria-label="حالة بكاميرا" data-i="camera"></button>
+  </div>
   <div id="p-settings" class="pane set" hidden>
-   <div class="card2">
-    <b id="sname"></b>
+   <div class="prof"><div class="av lg" id="sav" data-i="person"></div><div class="bd"><b id="sname"></b><span id="sphone" dir="ltr"></span></div></div>
+   <div class="grp">
     <div class="kv"><span>الـID</span><button id="sid" class="ghost"></button></div>
-    <div class="kv"><span>التليفون</span><span id="sphone" dir="ltr"></span></div>
-   </div>
-   <div class="card2">
     <div class="kv"><span>الإشعارات</span><span id="pushst">—</span></div>
     <div class="kv"><span>مزامنة الشيت</span><span id="sync">—</span></div>
+   </div>
+   <div class="grp">
+    <div class="kv col"><span>خلفية المحادثات</span><div class="chips" id="bgs"><button data-b="plain">سادة</button><button data-b="dots">نقط</button><button data-b="waves">موجات</button><button data-b="doodle">رسومات</button></div></div>
    </div>
    <button id="out" class="danger">تسجيل الخروج</button>
   </div>
  </div>
  <nav id="tabs">
-  <button data-t="chats" class="on"><i>💬</i>الرسائل</button>
-  <button data-t="status" data-x="1"><i>◔</i>الحالات</button>
-  <button data-t="settings"><i>⚙️</i>الإعدادات</button>
+  <button data-t="chats" class="on"><span class="ic"><i data-i="chat"></i><b id="nbadge" hidden></b></span>الرسائل</button>
+  <button data-t="status" data-x="1"><span class="ic"><i data-i="status"></i></span>الحالات</button>
+  <button data-t="settings"><span class="ic"><i data-i="gear"></i></span>الإعدادات</button>
  </nav>
 </section>
 <section id="chat" hidden>
- <header><button id="back">رجوع</button><b id="peer"></b></header>
- <div id="msgs"></div>
- <footer><textarea id="text" rows="1" placeholder="اكتب رسالة"></textarea><button id="send">إرسال</button></footer>
+ <header class="chd">
+  <button id="back" class="ib" aria-label="رجوع" data-i="back"></button>
+  <div class="av sm" id="pav" data-i="person"></div>
+  <b id="peer" class="who"></b>
+  <button id="vcall" class="ib" aria-label="مكالمة فيديو" data-i="video"></button>
+  <button id="call" class="ib" aria-label="مكالمة صوتية" data-i="call"></button>
+  <button id="cdots" class="ib" aria-label="المزيد" data-i="dots"></button>
+ </header>
+ <div id="cbody" data-bg="waves">
+  <div class="mwrap">
+   <div id="msgs"><div id="mlist"></div></div>
+   <button id="down" aria-label="آخر الرسائل" hidden><i data-i="down"></i><b id="dcnt" hidden></b></button>
+  </div>
+  <footer>
+   <div class="fld">
+    <button id="emo" class="ib" aria-label="إيموجي" data-i="emoji"></button>
+    <textarea id="text" rows="1" placeholder="مراسلة" enterkeyhint="enter"></textarea>
+    <button id="attach" class="ib" aria-label="إرفاق" data-i="clip"></button>
+    <button id="cam" class="ib" aria-label="كاميرا" data-i="camera"></button>
+   </div>
+   <button id="send" class="sendb" aria-label="تسجيل صوتي" data-i="mic"></button>
+  </footer>
+  <div id="emoji" hidden></div>
+ </div>
 </section>
+<div id="nm" class="modal" hidden><div class="card">
+ <h3>محادثة جديدة</h3>
+ <input id="nin" dir="ltr" autocapitalize="none" autocomplete="off" placeholder="رقم التليفون أو الـID">
+ <small id="nst"></small>
+ <div class="row"><button id="nstart">ابدأ</button><button id="ncancel" class="ghost">إلغاء</button></div>
+</div></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js"></script><script src="lib.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script><script src="lib.js"></script><script src="ui.js"></script><script src="app.js"></script></body></html>
