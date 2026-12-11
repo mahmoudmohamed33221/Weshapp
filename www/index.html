@@ -12,14 +12,18 @@
 </div>
 <main id="login" hidden>
  <img src="icon.png" alt=""><h2>Weshapp</h2>
- <input id="name" placeholder="اسمك (للحساب الجديد)">
  <input id="email" type="email" placeholder="الإيميل" dir="ltr">
  <input id="pass" type="password" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr">
+ <div id="extra" hidden>
+  <input id="name" placeholder="اسمك">
+  <input id="handle" placeholder="الـID بتاعك (إنجليزي/أرقام/_ ويبدأ بحرف)" dir="ltr" autocapitalize="none">
+  <input id="phone" type="tel" placeholder="رقم التليفون (مثال 01012345678)" dir="ltr">
+ </div>
  <button id="in">دخول</button><button id="up" class="ghost">إنشاء حساب</button>
  <small id="err"></small>
 </main>
 <section id="home" hidden>
- <header><b>Weshapp</b><button id="out">خروج</button></header>
+ <header><div><b>Weshapp</b><small id="myid"></small></div><button id="out">خروج</button></header>
  <ul id="list"></ul><button id="add">محادثة جديدة</button>
 </section>
 <section id="chat" hidden>
@@ -30,4 +34,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script><script src="lib.js"></script><script src="app.js"></script></body></html>
