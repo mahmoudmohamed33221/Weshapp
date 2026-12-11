@@ -45,3 +45,34 @@ main{overflow:auto;justify-content:safe center}
 #hst{min-height:1.2em}
 #hst.ok{color:#35e6a0}
 #myid{cursor:pointer}
+.pw{position:relative}
+.pw input{width:100%;padding-inline-end:48px}
+.pw button{position:absolute;top:0;bottom:0;right:4px;background:none;color:#8ca3a8;padding:0 12px;border-radius:12px}
+.pw svg{filter:none;width:22px;height:22px}
+#busy{position:fixed;inset:0;z-index:20;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.spin{width:46px;height:46px;border:4px solid #2a3b44;border-top-color:#1fe6a0;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#0f4a42;border:1px solid #1fe6a0;padding:10px 18px;border-radius:22px;z-index:30;max-width:90%;text-align:center}
+button:disabled{opacity:.5}
+#home{position:relative}
+#dots{font-size:28px;line-height:1;padding:0 10px}
+#menu{position:absolute;top:52px;left:12px;z-index:7;background:#1c282f;border:1px solid #2a3b44;border-radius:12px;min-width:150px;box-shadow:0 8px 24px #0008}
+#menu button{display:block;width:100%;background:none;color:#eef6f6;text-align:right;padding:14px 16px;border-radius:12px;font-weight:400}
+#panes{flex:1;min-height:0;position:relative}
+.pane{height:100%;overflow:auto}
+#p-chats{display:flex;flex-direction:column;position:relative}
+#add{position:absolute;bottom:16px;left:16px;margin:0;border-radius:24px;padding:13px 18px;box-shadow:0 6px 18px #0007}
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#8ca3a8}
+.empty span{font-size:54px;color:#1fe6a0}
+.set{padding:16px;display:flex;flex-direction:column;gap:14px}
+.card2{background:#17232a;border:1px solid #1e2c33;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card2 b{font-size:20px}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#8ca3a8}
+.kv span:last-child,.kv button{color:#eef6f6}
+.kv button.ghost{color:#6cc9bd;padding:0;direction:ltr}
+.danger{background:#3a1d22;color:#ff9a9a;border:1px solid #5a2a31}
+#tabs{display:flex;background:#17232a;border-top:1px solid #1e2c33;padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;background:none;color:#8ca3a8;border-radius:0;padding:9px 0 8px;font-size:12px;font-weight:400;display:flex;flex-direction:column;align-items:center;gap:2px}
+#tabs button i{font-style:normal;font-size:20px;filter:grayscale(1) opacity(.7)}
+#tabs button.on{color:#1fe6a0;font-weight:700}
+#tabs button.on i{filter:none}
