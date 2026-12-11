@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1021400254960",
+    "project_id": "weshapp-1aa2f",
+    "storage_bucket": "weshapp-1aa2f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1021400254960:android:a7aee14a3c627783c0f535",
+        "android_client_info": {
+          "package_name": "com.mgaper.weshapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcGpqSxgJKmVqQkGru7Jil1vDYbK2V73Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
