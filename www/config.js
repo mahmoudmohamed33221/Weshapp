@@ -5,4 +5,4 @@ window.FIREBASE_CONFIG = {
   appId: "1:1021400254960:android:a7aee14a3c627783c0f535"
 };
 // رابط Apps Script (Web app) بعد النشر. سيبه فاضي لو مش عايز مزامنة مع الشيت.
-window.SHEET_URL = "https://script.google.com/macros/s/AKfycbweA31HYfGe3_Ri4Z5gKYy9YYC48nEoG4A6aRtb-xplm3DgWkkO1DHmd1JQhgXZkNuU/exec";
+window.SHEET_URL = "https://script.google.com/macros/s/AKfycbzn4AYLLdqRT-ATq0r2fGfKD6icZdyoFlVYSvYLTi-Bk1CX0BE-46Zl0kJWtWZH4Wbo/exec";
