@@ -10,7 +10,20 @@ const CFG = {
   PROJECT_ID: 'weshapp-1aa2f',
   INDEX_SHEET: '_Users',
 };
-const USER_HEADERS = ['UID', 'ID', 'الاسم', 'الإيميل', 'التليفون', 'تاريخ التسجيل', 'آخر ظهور', 'اسم الورقة', 'كلمة السر (Hash)'];
+/* أعمدة ورقة المستخدمين: السكربت بيدور على العمود بـ"اسمه" في الصف الأول مش بترتيبه.
+ * تقدر تحرّك الأعمدة أو تضيف أعمدة تانية براحتك. لو عمود من دول ناقص بيتضاف في آخر الصف تلقائي. */
+const USER_COLS = [
+  ['uid', ['UID']],
+  ['handle', ['ID']],
+  ['name', ['الاسم', 'Name']],
+  ['email', ['الإيميل', 'Email']],
+  ['phone', ['التليفون', 'Phone']],
+  ['created', ['تاريخ التسجيل']],
+  ['seen', ['آخر ظهور']],
+  ['tab', ['اسم الورقة']],
+  ['pw', ['كلمة السر (Hash)', 'كلمة السر', 'Password']],
+];
+const DATE_FMT = 'yyyy-mm-dd hh:mm:ss';
 const MSG_HEADERS = ['الوقت', 'النوع', 'ID الطرف التاني', 'اسم الطرف التاني', 'الرسالة', 'msgId'];
 const MSG_FIRST_ROW = 7;
 
@@ -22,7 +35,7 @@ function onOpen() {
 
 /** شغّلها مرة واحدة: بتجهز ورقة الفهرس */
 function setup() {
-  indexSheet_(SpreadsheetApp.getActiveSpreadsheet());
+  userCols_(indexSheet_(SpreadsheetApp.getActiveSpreadsheet()));
 }
 
 function doGet() {
@@ -63,28 +76,42 @@ function registerUser_(tok, pwHash) {
   if (!d || !d.handle) throw new Error('user doc missing');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const idx = indexSheet_(ss);
+  const C = userCols_(idx);
+  const width = Math.max(idx.getLastColumn(), 1);
   const now = new Date();
   const phone = d.phone ? '+' + d.phone : '';
   const hash = /^[0-9a-f]{64}$/.test(String(pwHash || '')) ? String(pwHash) : '';   // بصمة كلمة السر بس، مش الكلمة نفسها
-  let row = findRow_(idx, 1, uid);
-  let old = null;
+  let row = findRow_(idx, C.uid, uid);
+  let oldHandle = '', oldTab = '';
   if (!row) {
     row = Math.max(idx.getLastRow(), 1) + 1;
-    idx.getRange(row, 1, 1, 9).setValues([[uid, d.handle, d.name || '', d.email || '', phone, now, now, d.handle, hash]]);
+    const vals = [];
+    for (let i = 0; i < width; i++) vals.push('');
+    vals[C.uid - 1] = uid; vals[C.handle - 1] = d.handle; vals[C.name - 1] = d.name || '';
+    vals[C.email - 1] = d.email || ''; vals[C.phone - 1] = phone; vals[C.created - 1] = now;
+    vals[C.seen - 1] = now; vals[C.tab - 1] = d.handle; vals[C.pw - 1] = hash;
+    idx.getRange(row, 1, 1, width).setNumberFormat('@');
+    idx.getRange(row, C.created).setNumberFormat(DATE_FMT);
+    idx.getRange(row, C.seen).setNumberFormat(DATE_FMT);
+    idx.getRange(row, 1, 1, width).setValues([vals]);
   } else {
-    old = idx.getRange(row, 1, 1, 9).getValues()[0];
-    idx.getRange(row, 3, 1, 3).setValues([[d.name || '', d.email || '', phone]]);
-    idx.getRange(row, 7).setValue(now);
-    if (hash && !old[8]) idx.getRange(row, 9).setValue(hash);
+    const old = idx.getRange(row, 1, 1, width).getValues()[0];
+    oldHandle = String(old[C.handle - 1] || '');
+    oldTab = String(old[C.tab - 1] || oldHandle);
+    idx.getRange(row, C.name).setValue(d.name || '');
+    idx.getRange(row, C.email).setValue(d.email || '');
+    idx.getRange(row, C.phone).setValue(phone);
+    idx.getRange(row, C.seen).setNumberFormat(DATE_FMT).setValue(now);
+    if (hash && !old[C.pw - 1]) idx.getRange(row, C.pw).setValue(hash);
   }
   // لو المستخدم غيّر الـID: نغيّر اسم ورقته بدل ما نعمل ورقة جديدة
-  if (old && String(old[1]) !== d.handle) {
-    const oldSheet = ss.getSheetByName(String(old[7] || old[1]));
+  if (oldHandle && oldHandle !== d.handle) {
+    const oldSheet = ss.getSheetByName(oldTab);
     if (oldSheet && !ss.getSheetByName(d.handle)) oldSheet.setName(d.handle);
   }
   const tab = userTab_(ss, { handle: d.handle, name: d.name, email: d.email, phone: phone });
-  idx.getRange(row, 2).setValue(d.handle);
-  idx.getRange(row, 8).setValue(tab.getName());
+  idx.getRange(row, C.handle).setValue(d.handle);
+  idx.getRange(row, C.tab).setValue(tab.getName());
   return { ok: true, tab: tab.getName() };
 }
 
@@ -234,33 +261,47 @@ function testPushSetup() {
 
 function indexSheet_(ss) {
   let sh = ss.getSheetByName(CFG.INDEX_SHEET);
-  if (sh) {
-    // ورقة قديمة: نضيف أي عمود ناقص (زي كلمة السر) من غير ما نلمس البيانات
-    if (String(sh.getRange(1, USER_HEADERS.length).getValue()) !== USER_HEADERS[USER_HEADERS.length - 1]) styleIndex_(sh);
-    return sh;
-  }
+  if (sh) return sh;
   const sheets = ss.getSheets();
   const first = sheets[0];
   if (sheets.length === 1 && first.getLastRow() === 0) { sh = first; sh.setName(CFG.INDEX_SHEET); }  // الورقة الفاضية الأولى
   else sh = ss.insertSheet(CFG.INDEX_SHEET, 0);
-  styleIndex_(sh);
+  sh.setRightToLeft(true);
+  sh.setFrozenRows(1);
+  userCols_(sh);                                              // بيكتب العناوين
   return sh;
 }
 
-function styleIndex_(sh) {
-  sh.setRightToLeft(true);
-  sh.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]).setFontWeight('bold').setBackground('#10252a').setFontColor('#ffffff');
-  sh.getRange(2, 1, 5000, 5).setNumberFormat('@');
-  sh.getRange(2, 6, 5000, 2).setNumberFormat('yyyy-mm-dd hh:mm:ss');
-  sh.getRange(2, 8, 5000, 2).setNumberFormat('@');
-  sh.setFrozenRows(1);
+function normH_(s) {
+  return String(s || '').toLowerCase().replace(/[\s_\-()]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+}
+
+/** بيرجّع {الحقل: رقم العمود} من صف العناوين. أي عمود ناقص بيتضاف في آخر الصف. */
+function userCols_(sh) {
+  const names = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(normH_);
+  const map = {};
+  USER_COLS.forEach(function (c) {
+    let col = 0;
+    c[1].forEach(function (n) { if (!col) { const i = names.indexOf(normH_(n)); if (i >= 0) col = i + 1; } });
+    if (!col) {
+      let last = names.length;
+      while (last > 0 && !names[last - 1]) last--;
+      col = last + 1;
+      names[col - 1] = normH_(c[1][0]);
+      if (col > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), col - sh.getMaxColumns());
+      sh.getRange(1, col).setValue(c[1][0]).setFontWeight('bold').setBackground('#10252a').setFontColor('#ffffff');
+    }
+    map[c[0]] = col;
+  });
+  return map;
 }
 
 function userInfo_(idx, uid) {
-  const r = findRow_(idx, 1, uid);
+  const C = userCols_(idx);
+  const r = findRow_(idx, C.uid, uid);
   if (!r) return null;
-  const v = idx.getRange(r, 1, 1, 8).getValues()[0];
-  return { uid: v[0], handle: v[1], name: v[2], tab: v[7] };
+  const v = idx.getRange(r, 1, 1, Math.max(idx.getLastColumn(), 1)).getValues()[0];
+  return { uid: v[C.uid - 1], handle: v[C.handle - 1], name: v[C.name - 1], tab: v[C.tab - 1] || v[C.handle - 1] };
 }
 
 function findRow_(sh, col, val, firstRow) {
@@ -284,7 +325,7 @@ function uidFromToken_(tok) {
 function getDoc_(path, tok) {
   const url = 'https://firestore.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/databases/(default)/documents/' + path;
   const r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('firestore ' + r.getResponseCode());
+  if (r.getResponseCode() !== 200) throw new Error('firestore ' + r.getResponseCode() + ' ' + r.getContentText().replace(/\s+/g, ' ').slice(0, 140));
   return fields_(JSON.parse(r.getContentText()).fields || {});
 }
 
