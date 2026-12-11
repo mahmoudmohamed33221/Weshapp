@@ -1,3 +1,15 @@
-{"name":"weshapp","version":"1.0.0","private":true,
-"dependencies":{"@capacitor/core":"^7","@capacitor/android":"^7","@capacitor/app":"^7"},
-"devDependencies":{"@capacitor/cli":"^7","@capacitor/assets":"^3"}}
+{
+ "name": "weshapp",
+ "version": "1.0.0",
+ "private": true,
+ "dependencies": {
+  "@capacitor/core": "^7",
+  "@capacitor/android": "^7",
+  "@capacitor/app": "^7",
+  "@capacitor/push-notifications": "^7"
+ },
+ "devDependencies": {
+  "@capacitor/cli": "^7",
+  "@capacitor/assets": "^3"
+ }
+}
