@@ -16,12 +16,17 @@
  <input id="pass" type="password" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr">
  <div id="extra" hidden>
   <input id="name" placeholder="اسمك">
-  <input id="handle" placeholder="الـID بتاعك (إنجليزي/أرقام/_ ويبدأ بحرف)" dir="ltr" autocapitalize="none">
   <input id="phone" type="tel" placeholder="رقم التليفون (مثال 01012345678)" dir="ltr">
  </div>
  <button id="in">دخول</button><button id="up" class="ghost">إنشاء حساب</button>
  <small id="err"></small>
 </main>
+<div id="hm" hidden><div class="card">
+ <h3>الـID بتاعك</h3>
+ <input id="hin" dir="ltr" autocapitalize="none" autocomplete="off" maxlength="20">
+ <small id="hst"></small>
+ <div class="row"><button id="hsave" disabled>حفظ</button><button id="hcopy" class="ghost">نسخ</button><button id="hcancel" class="ghost">إلغاء</button></div>
+</div></div>
 <section id="home" hidden>
  <header><div><b>Weshapp</b><small id="myid"></small></div><button id="out">خروج</button></header>
  <ul id="list"></ul><button id="add">محادثة جديدة</button>
