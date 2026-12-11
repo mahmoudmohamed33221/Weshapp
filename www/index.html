@@ -12,15 +12,17 @@
 </div>
 <main id="login" hidden>
  <img src="icon.png" alt=""><h2>Weshapp</h2>
- <input id="email" type="email" placeholder="الإيميل" dir="ltr">
- <input id="pass" type="password" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr">
+ <input id="email" type="email" placeholder="الإيميل" dir="ltr" autocapitalize="none">
+ <div class="pw"><input id="pass" type="password" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr"><button id="eye" type="button" aria-label="إظهار/إخفاء كلمة السر"></button></div>
  <div id="extra" hidden>
   <input id="name" placeholder="اسمك">
   <input id="phone" type="tel" placeholder="رقم التليفون (مثال 01012345678)" dir="ltr">
  </div>
- <button id="in">دخول</button><button id="up" class="ghost">إنشاء حساب</button>
+ <button id="go">دخول</button><button id="sw" class="ghost">إنشاء حساب جديد</button>
  <small id="err"></small>
 </main>
+<div id="busy" hidden><div class="spin"></div><p id="busyt"></p></div>
+<div id="toast" hidden></div>
 <div id="hm" hidden><div class="card">
  <h3>الـID بتاعك</h3>
  <input id="hin" dir="ltr" autocapitalize="none" autocomplete="off" maxlength="20">
@@ -28,8 +30,29 @@
  <div class="row"><button id="hsave" disabled>حفظ</button><button id="hcopy" class="ghost">نسخ</button><button id="hcancel" class="ghost">إلغاء</button></div>
 </div></div>
 <section id="home" hidden>
- <header><div><b>Weshapp</b><small id="myid"></small></div><button id="out">خروج</button></header>
- <ul id="list"></ul><button id="add">محادثة جديدة</button>
+ <header><b>Weshapp</b><button id="dots" aria-label="القائمة">⋮</button></header>
+ <div id="menu" hidden><button id="m-settings">الإعدادات</button></div>
+ <div id="panes">
+  <div id="p-chats" class="pane"><ul id="list"></ul><button id="add">＋ محادثة جديدة</button></div>
+  <div id="p-status" class="pane" hidden><div class="empty"><span>◔</span>الحالات هتتضاف قريباً</div></div>
+  <div id="p-settings" class="pane set" hidden>
+   <div class="card2">
+    <b id="sname"></b>
+    <div class="kv"><span>الـID</span><button id="sid" class="ghost"></button></div>
+    <div class="kv"><span>التليفون</span><span id="sphone" dir="ltr"></span></div>
+   </div>
+   <div class="card2">
+    <div class="kv"><span>الإشعارات</span><span id="pushst">—</span></div>
+    <div class="kv"><span>مزامنة الشيت</span><span id="sync">—</span></div>
+   </div>
+   <button id="out" class="danger">تسجيل الخروج</button>
+  </div>
+ </div>
+ <nav id="tabs">
+  <button data-t="chats" class="on"><i>💬</i>الرسائل</button>
+  <button data-t="status" data-x="1"><i>◔</i>الحالات</button>
+  <button data-t="settings"><i>⚙️</i>الإعدادات</button>
+ </nav>
 </section>
 <section id="chat" hidden>
  <header><button id="back">رجوع</button><b id="peer"></b></header>
