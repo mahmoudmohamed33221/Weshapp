@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id);
+paintIcons();
 const show = id => ['login','home','chat'].forEach(s => $(s).hidden = s !== id);
 setTimeout(() => $("intro").classList.add("gone"), 3800); // الأنيميشن بيخلص ~2.3ث + تثبيت 1.5ث
 
@@ -9,7 +10,7 @@ function start() {
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth(), db = firebase.firestore(), now = () => firebase.firestore.FieldValue.serverTimestamp();
   db.enablePersistence().catch(() => {});
-  let me, prof, cur, unList, unMsgs, unChat, peerRead = 0, docs = [], registering = false, signup = false, pushToken = null, pendingOpen = null, pendingHash = null, tab = 'chats';
+  let me, prof, cur, unList, unMsgs, unChat, peerRead = 0, docs = [], registering = false, signup = false, pushToken = null, pendingOpen = null, pendingHash = null, tab = 'chats', chats = [], firstDraw = false, newN = 0;
   const fail = e => alert('حصلت مشكلة: ' + (e.message || e.code));
   const ms = t => t ? t.toMillis() : 0;
   const timeout = (p, t = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'app/timeout' }), t))]);
@@ -136,7 +137,14 @@ function start() {
     ['chats', 'status', 'settings'].forEach(x => $('p-' + x).hidden = x !== t);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $('menu').hidden = true;
+    $('ttl').textContent = { chats: 'Weshapp', status: 'الحالات', settings: 'الإعدادات' }[t];
   };
+  ['addstat', 'spen', 'scam'].forEach(i => $(i).onclick = () => toast('الحالات هتتضاف قريباً'));
+  // خلفية المحادثات (بتتحفظ على الجهاز)
+  const setBg = v => { $('cbody').dataset.bg = v; document.querySelectorAll('#bgs button').forEach(b => b.classList.toggle('on', b.dataset.b === v)); try { localStorage.setItem('wsBg', v); } catch (e) {} };
+  document.querySelectorAll('#bgs button').forEach(b => b.onclick = () => setBg(b.dataset.b));
+  let savedBg = 'waves'; try { savedBg = localStorage.getItem('wsBg') || 'waves'; } catch (e) {}
+  setBg(savedBg);
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
   $('dots').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
   $('m-settings').onclick = () => setTab('settings');
@@ -149,7 +157,7 @@ function start() {
   };
   const renderMe = () => {
     if (!prof) return;
-    $('sname').textContent = prof.name; $('sid').textContent = '@' + prof.handle + '  ✎'; $('sphone').textContent = '+' + prof.phone;
+    $('sname').textContent = prof.name; { const a = avatar(prof.name, 'lg'); $('sav').replaceWith(a); a.id = 'sav'; } $('sid').textContent = '@' + prof.handle + '  ✎'; $('sphone').textContent = '+' + prof.phone;
   };
 
   // ---------- تعديل الـID (مع فحص لحظي إنه مش متاخد) ----------
@@ -238,12 +246,8 @@ function start() {
     sync({ action: 'register', pwHash: pendingHash }); pendingHash = null;
     initPush(); flushOpen();
     unList = db.collection('chats').where('members', 'array-contains', u.uid).onSnapshot(s => {
-      $('list').replaceChildren(...s.docs.map(d => d.data()).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).map(c => {
-        const other = c.members.find(m => m !== me.uid), li = document.createElement('li'), t = document.createElement('span');
-        li.textContent = c.names[other]; t.textContent = c.last || 'ابدأ الكلام'; li.append(t);
-        li.onclick = () => open(other, c.names[other]);
-        return li;
-      }));
+      chats = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
+      renderList();
       // علّم إن الرسايل وصلت للموبايل (صحين)
       s.docs.forEach(d => {
         const c = d.data();
@@ -253,26 +257,58 @@ function start() {
     }, fail);
   }
 
-  $('add').onclick = async () => {
-    const raw = prompt('اكتب رقم تليفون صاحبك أو الـID بتاعه');
-    if (!raw || !raw.trim()) return;
+  // ---------- قائمة المحادثات (شكل واتساب) ----------
+  function renderList() {
+    if (!me) return;
+    const q = $('q').value.trim().toLowerCase();
+    let total = 0;
+    const rows = chats.map(c => {
+      const other = c.members.find(m => m !== me.uid), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0;
+      total += un;
+      return {
+        other, name: c.names[other] || '', last: c.last || '', mine: c.lastFrom === me.uid, t, unread: un,
+        at: c.lastAt ? c.lastAt.toDate() : null,
+        status: ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
+      };
+    }).filter(r => !q || r.name.toLowerCase().includes(q)).sort((a, b) => b.t - a.t);
+    $('list').replaceChildren(...rows.map(r => { const li = buildChatRow(r); li.onclick = () => open(r.other, r.name); return li; }));
+    $('hint').hidden = chats.length > 0;
+    $('nbadge').hidden = !total; $('nbadge').textContent = total > 99 ? '+99' : num(total);
+  }
+  $('q').oninput = renderList;
+
+  const nSay = t => { $('nst').textContent = t; };
+  $('add').onclick = () => { $('nin').value = ''; nSay(''); $('nm').hidden = false; $('nin').focus(); };
+  $('ncancel').onclick = () => { $('nm').hidden = true; };
+  $('nin').onkeydown = e => { if (e.key === 'Enter') $('nstart').click(); };
+  $('nstart').onclick = async () => {
+    const raw = $('nin').value;
+    if (!raw.trim()) return nSay('اكتب رقم التليفون أو الـID');
     const { col, key } = parseQuery(raw);
-    if (!key) return;
-    const d = await db.doc(col + '/' + key).get().catch(e => { alert('الإدخال مش مظبوط'); });
-    if (!d) return;
-    if (!d.exists) return alert('مفيش حد بالبيانات دي في Weshapp');
-    if (d.data().uid === me.uid) return alert('ده انت 🙂');
-    open(d.data().uid, d.data().name);
+    if (!key) return nSay('الإدخال مش مظبوط');
+    $('nstart').disabled = true; nSay('بندوّر...');
+    let d;
+    try { d = await db.doc(col + '/' + key).get(); } catch (e) { $('nstart').disabled = false; return nSay('الإدخال مش مظبوط أو مفيش نت'); }
+    $('nstart').disabled = false;
+    if (!d.exists) return nSay('مفيش حد بالبيانات دي في Weshapp');
+    if (d.data().uid === me.uid) return nSay('ده انت 🙂');
+    $('nm').hidden = true; open(d.data().uid, d.data().name);
   };
 
   async function open(other, name) {
     close();
     const members = [me.uid, other].sort(), ref = db.doc('chats/' + members.join('_'));
-    try { await ref.set({ members, names: { [me.uid]: me.displayName || me.email, [other]: name } }, { merge: true }); }
-    catch (e) { return fail(e); }
-    cur = { ref, other }; $('peer').textContent = name; show('chat');
+    let unreadN = 0;
+    try {
+      await ref.set({ members, names: { [me.uid]: me.displayName || me.email, [other]: name } }, { merge: true });
+      unreadN = (((await ref.get()).data() || {}).unread || {})[me.uid] || 0;   // عدد الرسايل اللي ماتقراتش (للفاصل "رسائل غير مقروءة")
+    } catch (e) { return fail(e); }
+    cur = { ref, other, name, delivered: 0, unreadN, n: 0 }; firstDraw = true; newN = 0;
+    $('peer').textContent = name; { const a = avatar(name, 'sm'); $('pav').replaceWith(a); a.id = 'pav'; } $('text').value = ''; fit(); closeEmoji(); $('down').hidden = true;
+    show('chat');
+    if (unreadN) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
     unChat = ref.onSnapshot(d => {
-      const c = d.data();
+      const c = d.data(); if (!c) return;
       peerRead = ms((c.read || {})[other]);
       cur.delivered = ms((c.delivered || {})[other]);
       draw();
@@ -280,42 +316,82 @@ function start() {
     unMsgs = ref.collection('messages').orderBy('at').limitToLast(100).onSnapshot({ includeMetadataChanges: true }, s => {
       docs = s.docs; draw();
       if (s.docChanges().some(x => x.type === 'added' && x.doc.data().from === other) && !document.hidden)
-        ref.update({ ['read.' + me.uid]: now(), ['delivered.' + me.uid]: now() });
+        ref.update({ ['read.' + me.uid]: now(), ['delivered.' + me.uid]: now(), ['unread.' + me.uid]: 0 });
     }, fail);
   }
 
+  // ---------- رسم الرسايل ----------
+  const box = () => $('msgs');
+  const nearEnd = () => box().scrollHeight - box().scrollTop - box().clientHeight < 90;
+  const toEnd = smooth => box().scrollTo({ top: box().scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   function draw() {
-    $('msgs').replaceChildren(...docs.map(d => {
-      const m = d.data({ serverTimestamps: 'estimate' }), mine = m.from === me.uid;
-      const b = document.createElement('div'), i = document.createElement('i');
-      b.className = 'm' + (mine ? ' me' : ''); b.textContent = m.text;
-      i.textContent = m.at.toDate().toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
-      if (mine) {
-        const t = ms(m.at), read = peerRead >= t;
-        i.textContent += d.metadata.hasPendingWrites ? ' 🕓' : read || cur.delivered >= t ? ' ✓✓' : ' ✓';
-        if (read) i.className = 'read';
-      }
-      b.append(i); return b;
-    }));
-    $('msgs').scrollTop = $('msgs').scrollHeight;
+    if (!cur) return;
+    const stick = firstDraw || nearEnd(), keep = box().scrollTop;
+    const msgs = docs.map(d => { const m = d.data({ serverTimestamps: 'estimate' }); return { text: m.text, from: m.from, at: m.at.toDate(), pending: d.metadata.hasPendingWrites }; });
+    const fresh = msgs.slice(cur.n).filter(m => m.from !== me.uid).length, lastMine = msgs.length && msgs[msgs.length - 1].from === me.uid;
+    $('mlist').replaceChildren(buildMessages(msgs, { me: me.uid, peerRead, delivered: cur.delivered, unreadN: cur.unreadN }));
+    if (firstDraw && msgs.length) {
+      const ud = $('mlist').querySelector('.ud');
+      if (ud) box().scrollTop = Math.max(0, ud.offsetTop - 60); else toEnd();
+      firstDraw = false;
+    } else if (stick || lastMine) { toEnd(); newN = 0; }
+    else { box().scrollTop = keep; if (cur.n && fresh) newN += fresh; }
+    cur.n = msgs.length; syncDown();
+  }
+  function syncDown() {
+    const far = !nearEnd();
+    $('down').hidden = !far; if (!far) newN = 0;
+    $('dcnt').hidden = !newN; $('dcnt').textContent = num(newN);
+  }
+  $('msgs').addEventListener('scroll', syncDown, { passive: true });
+  $('down').onclick = () => { toEnd(true); newN = 0; };
+
+  // ---------- شريط الكتابة ----------
+  const text = $('text');
+  function fit() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 130) + 'px'; }
+  function updSend() {
+    const go = !!text.value.trim(), b = $('send');
+    b.classList.toggle('go', go); b.dataset.p = ''; b.innerHTML = svg(go ? 'send' : 'mic');
+    b.setAttribute('aria-label', go ? 'إرسال' : 'تسجيل صوتي');
+    $('attach').hidden = $('cam').hidden = false; $('cam').hidden = go;
+  }
+  text.oninput = () => { fit(); updSend(); };
+  text.onfocus = () => closeEmoji();
+  text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } };
+  $('send').onpointerdown = e => e.preventDefault();   // الكيبورد يفضل مفتوح
+  $('send').onclick = () => text.value.trim() ? send() : toast('الرسائل الصوتية هتتضاف قريباً');
+  $('attach').onclick = () => toast('إرسال الملفات هيتضاف قريباً');
+  $('cam').onclick = () => toast('إرسال الصور هيتضاف قريباً');
+  $('vcall').onclick = $('call').onclick = () => toast('المكالمات هتتضاف قريباً');
+  $('cdots').onclick = () => toast('المزيد من الخيارات هيتضاف قريباً');
+
+  function send() {
+    const t = text.value.trim();
+    if (!t || !cur) return;
+    text.value = ''; fit(); updSend();
+    const batch = db.batch(), mref = cur.ref.collection('messages').doc(), chatId = cur.ref.id;
+    batch.set(mref, { from: me.uid, text: t, at: now() });
+    batch.update(cur.ref, { last: t.slice(0, 80), lastFrom: me.uid, lastAt: now(), ['unread.' + cur.other]: firebase.firestore.FieldValue.increment(1) });
+    batch.commit().then(() => sync({ action: 'msg', chatId, msgId: mref.id })).catch(fail);
   }
 
-  $('send').onclick = () => {
-    const text = $('text').value.trim();
-    if (!text || !cur) return;
-    $('text').value = '';
-    const batch = db.batch(), mref = cur.ref.collection('messages').doc(), chatId = cur.ref.id;
-    batch.set(mref, { from: me.uid, text, at: now() });
-    batch.update(cur.ref, { last: text.slice(0, 80), lastFrom: me.uid, lastAt: now() });
-    batch.commit().then(() => sync({ action: 'msg', chatId, msgId: mref.id })).catch(fail);
+  // ---------- الإيموجي ----------
+  const EMOJIS = '😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 🤥 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👻 👽 🤖 🙈 🙉 🙊 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💯 💢 💥 💫 💦 💨 🔥 ✨ ⭐ 🌟 🎉 🎊 🎁 🎈 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 💪 👏 🙌 👐 🤲 ✍️ 💅 👀 👁️ 🧠 🫶 🫡 🌹 🌸 🌞 🌙 ☀️ ⚡ ☔ ❄️ 🍕 🍔 🍟 ☕ 🍰 🎂 ⚽ 🏆 🎵 🎧 📱 💻 📷 💡 🔑 🚗 ✈️ 🏠 💊 🩺'.split(' ');
+  EMOJIS.forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { text.setRangeText(e, text.selectionStart, text.selectionEnd, 'end'); fit(); updSend(); }; $('emoji').append(b); });
+  function closeEmoji() { $('emoji').hidden = true; $('emo').innerHTML = svg('emoji'); }
+  $('emo').onclick = () => {
+    if ($('emoji').hidden) { text.blur(); $('emoji').hidden = false; $('emo').innerHTML = svg('kbd'); }
+    else { closeEmoji(); text.focus(); }
   };
 
-  function close() { unMsgs && unMsgs(); unChat && unChat(); cur = null; docs = []; peerRead = 0; $('msgs').replaceChildren(); }
+  function close() { unMsgs && unMsgs(); unChat && unChat(); cur = null; docs = []; peerRead = 0; $('mlist').replaceChildren(); }
   const back = () => { close(); show('home'); };
   $('back').onclick = back;
   const App = window.Capacitor?.Plugins?.App;
   App && App.addListener('backButton', () => {
     if (!$('hm').hidden) $('hm').hidden = true;
+    else if (!$('nm').hidden) $('nm').hidden = true;
+    else if (cur && !$('emoji').hidden) closeEmoji();
     else if (cur) back();
     else if (!$('home').hidden && tab !== 'chats') setTab('chats');
     else App.exitApp();
