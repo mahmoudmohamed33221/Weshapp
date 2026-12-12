@@ -14,7 +14,7 @@ function start() {
   try { db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, experimentalAutoDetectLongPolling: true, ignoreUndefinedProperties: true }); } catch (e) {}
   db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
   const MS = Media.store(db);
-  let me, prof, cur, unList, unMsgs, unChat, unPres, lpAt = 0, registering = false, signup = false, pushToken = null, pendingOpen = null, pendingHash = null, tab = 'chats', chats = [], newN = 0;
+  let me, prof, cur, unList, unMsgs, unChat, unPres, lpAt = 0, registering = false, signup = false, pushToken = null, pendingOpen = null, tab = 'chats', chats = [], newN = 0;
   const chatMeta = new Map(), store = new Map(), localMedia = new Map();
   const ms = t => t && t.toMillis ? t.toMillis() : 0;
   const timeout = (p, t = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'app/timeout' }), t))]);
@@ -57,6 +57,8 @@ function start() {
       await new Promise(r => setTimeout(r, 1500 * (i + 1)));
     }
   };
+  // بصمة كلمة السر: بتتبعت في كل تسجيل دخول (مش مرة واحدة بس وقت التسجيل) عشان لو أي مرة فشلت تتصحح لوحدها المرة اللي بعدها
+  const syncPwHash = async (uid, pass) => { try { const h = await sha256(uid + ':' + pass); await sync({ action: 'register', pwHash: h }); } catch (e) {} };
 
   // ---------- شاشة الدخول ----------
   $('eye').innerHTML = EYE;
@@ -121,7 +123,11 @@ function start() {
     busy(isNew ? 'جاري إنشاء حسابك...' : 'جاري تسجيل الدخول...');
     registering = isNew;
     try {
-      if (!isNew) { await timeout(auth.signInWithEmailAndPassword(email, pass)); return; }
+      if (!isNew) {
+        const { user } = await timeout(auth.signInWithEmailAndPassword(email, pass));
+        syncPwHash(user.uid, pass);
+        return;
+      }
       let user, fresh = true;
       try { ({ user } = await timeout(auth.createUserWithEmailAndPassword(email, pass))); }
       catch (e) {
@@ -131,9 +137,10 @@ function start() {
       }
       try {
         const has = (await timeout(db.doc('users/' + user.uid).get())).exists;
-        if (!has) { await createProfile(user, name, phone); pendingHash = await sha256(user.uid + ':' + pass).catch(() => null); }
+        if (!has) await createProfile(user, name, phone);
       } catch (e) { if (fresh) await user.delete().catch(() => {}); else await auth.signOut().catch(() => {}); throw e; }
       registering = false;
+      syncPwHash(user.uid, pass);
       await loadHome(user, 'تم إنشاء حسابك ✓');
     } catch (e) { registering = false; busy(''); $('err').textContent = msg(e); }
   };
@@ -147,7 +154,9 @@ function start() {
     if (window.WS && WS.onTab) WS.onTab(t);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $('menu').hidden = true;
-    $('ttl').textContent = { chats: 'Weshapp', status: 'الحالات', calls: 'المكالمات', settings: 'الإعدادات' }[t];
+    if (t !== 'chats' && typeof sel !== 'undefined' && sel.size) { sel.clear(); paintSel(); }
+    $('ttl').textContent = t === 'chats' ? viewTitle() : { status: 'الحالات', calls: 'المكالمات', settings: 'الإعدادات' }[t];
+    $('vback').hidden = !(t === 'chats' && view !== 'main');
   };
   const setBg = v => { $('cbody').dataset.bg = v; document.querySelectorAll('#bgs button').forEach(b => b.classList.toggle('on', b.dataset.b === v)); try { localStorage.setItem('wsBg', v); } catch (e) {} };
   document.querySelectorAll('#bgs button').forEach(b => b.onclick = () => setBg(b.dataset.b));
@@ -288,9 +297,9 @@ function start() {
       mode(true); $('err').textContent = 'حسابك ناقص. اكتب اسمك ورقمك وسجّل بنفس الإيميل وكلمة السر عشان نكمله';
       return;
     }
-    renderMe(); paintHidePres(); setTab('chats'); show('home'); busy('');
+    renderMe(); paintHidePres(); paintHidePhone(); renderChips(); setTab('chats'); show('home'); busy('');
     if (welcome) toast(welcome + '  @' + prof.handle);
-    sync({ action: 'register', pwHash: pendingHash }); pendingHash = null;
+    sync({ action: 'register' });
     initPush(); flushOpen(); presStart();
     Calls.init({
       db, toast, notify: b => sync(b),
@@ -310,39 +319,179 @@ function start() {
     }, fail);
   }
 
-  // ---------- قائمة المحادثات ----------
-  const PINS = new Set(); try { JSON.parse(localStorage.getItem('wsPins') || '[]').forEach(x => PINS.add(x)); } catch (e) {}
-  const savePins = () => { try { localStorage.setItem('wsPins', JSON.stringify([...PINS])); } catch (e) {} };
-  // ضغطة مطوّلة على محادثة: تثبيت / مسح
-  function chatPress(li, r) {
-    let t = null, fired = false; const stop = () => { clearTimeout(t); };
-    li.addEventListener('pointerdown', () => { fired = false; t = setTimeout(() => { fired = true; chatSheet(r); }, 520); });
-    ['pointerup', 'pointercancel', 'pointermove', 'pointerleave'].forEach(n => li.addEventListener(n, stop));
-    li.addEventListener('click', e => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-  }
-  function chatSheet(r) {
-    const sh = document.createElement('div'); sh.className = 'wlay sheet';
-    sh.innerHTML = `<div class="sh"><i class="gr"></i><div class="ops list"><button data-o="pin">${svg('pen')}${PINS.has(r.other) ? 'إلغاء التثبيت' : 'تثبيت المحادثة'}</button></div></div>`;
-    sh.addEventListener('click', e => { if (e.target === sh) return Media.popLayer(); if (e.target.closest('[data-o]')) { Media.popLayer(); PINS.has(r.other) ? PINS.delete(r.other) : PINS.add(r.other); savePins(); renderList(); } });
-    Media.pushLayer(sh);
-  }
-  function renderList() {
-    if (!me) return;
-    const q = $('q').value.trim().toLowerCase();
-    let total = 0;
-    const rows = chats.map(c => {
-      const other = c.members.find(m => m !== me.uid), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0;
-      total += un;
+  // ---------- قائمة المحادثات (تحديد بالضغطة المطوّلة زي واتساب + أرشيف + مفضلة + قوائم + قفل) ----------
+  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const mkSet = k => { const st = new Set(lsGet(k, [])); st.save = () => lsSet(k, [...st]); return st; };
+  const PINS = mkSet('wsPins'), MUTE = mkSet('wsMute'), ARCH = mkSet('wsArch'), FAV = mkSet('wsFav'), LOCK = mkSet('wsLock'), MKU = mkSet('wsMku');
+  const SETS = { mute: MUTE, fav: FAV, lock: LOCK, arch: ARCH, pin: PINS };
+  const CLR = lsGet('wsClr', {}), DEL = lsGet('wsDel', {}), LISTS = lsGet('wsLists', {}), DRAFT = lsGet('wsDraft', {}), HINT = lsGet('wsHint', {});
+  const chatIdOf = other => [me.uid, other].sort().join('_');
+  let view = 'main', filt = 'all'; const sel = new Set();
+
+  function rowsOf() {
+    return chats.map(c => {
+      const other = c.members.find(m => m !== me.uid), id = chatIdOf(other), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0, cleared = (CLR[id] || 0) >= t;
       return {
-        other, name: c.names[other] || '', last: c.last || '', mine: c.lastFrom === me.uid, t, unread: un,
+        id, other, name: (c.names || {})[other] || '', last: cleared ? '' : (c.last || ''), mine: !cleared && c.lastFrom === me.uid, t, unread: un,
         at: c.lastAt ? c.lastAt.toDate() : null,
         status: ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
       };
-    }).filter(r => !q || r.name.toLowerCase().includes(q)).sort((a, b) => (PINS.has(b.other) - PINS.has(a.other)) || (b.t - a.t));
-    $('list').replaceChildren(...rows.map(r => { const li = buildChatRow(r); li.onclick = () => open(r.other, r.name); if (PINS.has(r.other)) li.querySelector('.tm').textContent = '📌 ' + li.querySelector('.tm').textContent; chatPress(li, r); return li; }));
-    $('hint').hidden = chats.length > 0;
+    }).filter(r => !(DEL[r.other] && DEL[r.other] >= r.t));
+  }
+  const viewTitle = () => view === 'arch' ? 'المؤرشفة' : view === 'lock' ? 'الدردشات المقفولة' : 'Weshapp';
+  const confirmSheet = (title, okLabel, run, bad = true) => {
+    const sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = `<div class="sh"><i class="gr"></i><h4 class="sht">${esc(title)}</h4><div class="ops list"><button data-o="ok" class="${bad ? 'bad' : ''}">${esc(okLabel)}</button><button data-o="no">إلغاء</button></div></div>`;
+    sh.addEventListener('click', e => { if (e.target === sh) return Media.popLayer(); const bt = e.target.closest('[data-o]'); if (!bt) return; Media.popLayer(); if (bt.dataset.o === 'ok') run(); });
+    Media.pushLayer(sh);
+  };
+  const specialRow = (ic, title, count, fn) => {
+    const li = document.createElement('li'); li.className = 'ch sp';
+    li.innerHTML = `<div class="sico">${svg(ic)}</div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div></div>`;
+    li.querySelector('.nm').textContent = title; li.querySelector('.tm').textContent = num(count); li.onclick = fn; return li;
+  };
+  const passFilter = r => filt === 'all' ? true : filt === 'unread' ? (r.unread > 0 || MKU.has(r.other)) : filt === 'fav' ? FAV.has(r.other) : filt.startsWith('l:') ? (LISTS[filt.slice(2)] || []).includes(r.other) : true;
+
+  function renderChips() {
+    const box = $('fchips'); box.hidden = view !== 'main';
+    const defs = [['all', 'الكل'], ['unread', 'غير مقروءة'], ['fav', 'المفضلة'], ...Object.keys(LISTS).map(n => ['l:' + n, n])];
+    box.replaceChildren(...defs.map(([k, t]) => {
+      const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = t; bt.className = filt === k ? 'on' : '';
+      let tm = null, fired = false;
+      bt.onclick = () => { if (fired) { fired = false; return; } filt = k; renderChips(); renderList(); };
+      if (k.startsWith('l:')) {   // ضغطة مطوّلة على قائمة = حذفها
+        bt.addEventListener('pointerdown', () => { fired = false; tm = setTimeout(() => { fired = true; confirmSheet('حذف القائمة "' + k.slice(2) + '"؟', 'حذف القائمة', () => { delete LISTS[k.slice(2)]; lsSet('wsLists', LISTS); if (filt === k) filt = 'all'; renderChips(); renderList(); }); }, 600); });
+        ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(n => bt.addEventListener(n, () => clearTimeout(tm)));
+      }
+      return bt;
+    }));
+  }
+  function setView(v) {
+    view = v; filt = 'all'; sel.clear(); paintSel();
+    $('vback').hidden = v === 'main'; $('ttl').textContent = viewTitle(); renderChips(); renderList();
+  }
+  $('vback').onclick = () => setView('main');
+  const openLocked = () => {
+    const W = window.WS;
+    if (!W.hasPin || !W.hasPin()) return toast('فعّل قفل التطبيق (PIN) من الإعدادات الأول عشان تفتح الدردشات المقفولة');
+    W.askPin(() => setView('lock'));
+  };
+
+  function renderList() {
+    if (!me) return;
+    const q = $('q').value.trim().toLowerCase(), all = rowsOf();
+    let total = 0; all.forEach(r => { if (!MUTE.has(r.other)) total += r.unread; });
+    const inView = r => view === 'lock' ? LOCK.has(r.other) : LOCK.has(r.other) ? false : view === 'arch' ? ARCH.has(r.other) : (q ? true : !ARCH.has(r.other));
+    const rows = all.filter(r => (!q || r.name.toLowerCase().includes(q)) && inView(r) && passFilter(r))
+      .sort((a, b) => (PINS.has(b.other) - PINS.has(a.other)) || (b.t - a.t));
+    const els = [];
+    if (view === 'main' && !q && filt === 'all') {
+      const na = all.filter(r => ARCH.has(r.other) && !LOCK.has(r.other)), nl = all.filter(r => LOCK.has(r.other));
+      if (na.length) els.push(specialRow('archive', 'المؤرشفة', na.length, () => setView('arch')));
+      if (nl.length) els.push(specialRow('lock', 'الدردشات المقفولة', nl.length, openLocked));
+    }
+    rows.forEach(r => {
+      r.pinned = PINS.has(r.other); r.muted = MUTE.has(r.other); r.flag = MKU.has(r.other) && !r.unread; r.sel = sel.has(r.other);
+      r.draft = !cur && DRAFT[r.id] ? String(DRAFT[r.id]).replace(/\s+/g, ' ').slice(0, 60) : '';
+      const li = buildChatRow(r); rowPress(li, r); els.push(li);
+    });
+    $('list').replaceChildren(...els);
+    $('hint').hidden = all.length > 0 || view !== 'main';
     $('nbadge').hidden = !total; $('nbadge').textContent = total > 99 ? '+99' : num(total);
   }
+  // ضغطة مطوّلة = تحديد، وبعدها أي ضغطة = تحديد/إلغاء تحديد
+  function rowPress(li, r) {
+    let t = null, fired = false, sx = 0, sy = 0;
+    li.addEventListener('pointerdown', e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(t); t = setTimeout(() => { fired = true; try { navigator.vibrate && navigator.vibrate(18); } catch (x) {} toggleSel(r.other); }, 430); });
+    li.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 12) clearTimeout(t); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => li.addEventListener(n, () => clearTimeout(t)));
+    li.addEventListener('click', e => {
+      e.stopPropagation(); if (fired) { fired = false; return; }
+      if (sel.size) return toggleSel(r.other);
+      open(r.other, r.name);
+    });
+  }
+  function toggleSel(o) { sel.has(o) ? sel.delete(o) : sel.add(o); paintSel(); }
+  function paintSel() {
+    document.querySelectorAll('#list li.ch[data-o]').forEach(li => li.classList.toggle('sel', sel.has(li.dataset.o)));
+    const on = sel.size > 0; $('topbar').hidden = on; $('selbar').hidden = !on; if (!on) return;
+    const a = [...sel];
+    $('scnt').textContent = num(sel.size);
+    $('smute').innerHTML = svg(a.every(o => MUTE.has(o)) ? 'bell' : 'bellOff');
+    $('smute').setAttribute('aria-label', a.every(o => MUTE.has(o)) ? 'إلغاء الكتم' : 'كتم');
+    $('sarch').setAttribute('aria-label', view === 'arch' ? 'إلغاء الأرشفة' : 'أرشفة');
+    $('spin').innerHTML = svg('pin'); $('spin').setAttribute('aria-label', a.every(o => PINS.has(o)) ? 'إلغاء التثبيت' : 'تثبيت');
+  }
+  const doneSel = () => { sel.clear(); paintSel(); renderList(); };
+  $('sx').onclick = () => { sel.clear(); paintSel(); };
+  $('spin').onclick = () => {
+    const a = [...sel], un = a.every(o => PINS.has(o));
+    if (!un && PINS.size + a.filter(o => !PINS.has(o)).length > 3) return toast('تقدر تثبّت ٣ محادثات بس');
+    a.forEach(o => un ? PINS.delete(o) : PINS.add(o)); PINS.save(); doneSel();
+  };
+  $('smute').onclick = () => { const a = [...sel], un = a.every(o => MUTE.has(o)); a.forEach(o => un ? MUTE.delete(o) : MUTE.add(o)); MUTE.save(); toast(un ? 'اتفتحت الإشعارات' : 'اتكتمت الإشعارات داخل التطبيق'); doneSel(); };
+  $('sarch').onclick = () => {
+    const a = [...sel], un = view === 'arch';
+    a.forEach(o => { if (un) ARCH.delete(o); else { ARCH.add(o); PINS.delete(o); } }); ARCH.save(); PINS.save();
+    toast(un ? 'اتشالت من الأرشيف' : 'اتنقلت للمؤرشفة'); doneSel();
+  };
+  $('sdel').onclick = () => {
+    const a = [...sel], T = new Map(rowsOf().map(r => [r.other, r.t]));
+    confirmSheet(a.length === 1 ? 'حذف المحادثة دي؟' : 'حذف ' + num(a.length) + ' محادثات؟', 'حذف', () => {
+      a.forEach(o => { const t = (T.get(o) || Date.now()) + 1; DEL[o] = t; CLR[chatIdOf(o)] = t; PINS.delete(o); ARCH.delete(o); MKU.delete(o); FAV.delete(o); delete DRAFT[chatIdOf(o)]; });
+      lsSet('wsDel', DEL); lsSet('wsClr', CLR); lsSet('wsDraft', DRAFT); PINS.save(); ARCH.save(); MKU.save(); FAV.save(); toast('اتمسحت من عندك بس'); doneSel();
+    });
+  };
+  function listSheet(a) {
+    const names = Object.keys(LISTS), sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = `<div class="sh"><i class="gr"></i><h4 class="sht">إضافة إلى قائمة</h4><div class="ops list">${names.map((n, i) => `<button data-li="${i}">${esc(n)}</button>`).join('')}</div><input class="sin" placeholder="اسم قائمة جديدة (مثلاً: الشغل)" maxlength="20"><div class="row"><button data-nl="1">إنشاء وإضافة</button></div></div>`;
+    const add = n => { const cur2 = new Set(LISTS[n] || []); a.forEach(o => cur2.add(o)); LISTS[n] = [...cur2]; lsSet('wsLists', LISTS); Media.popLayer(); toast('اتضافت للقائمة "' + n + '"'); renderChips(); doneSel(); };
+    sh.addEventListener('click', e => {
+      if (e.target === sh) return Media.popLayer();
+      const bl = e.target.closest('[data-li]'); if (bl) return add(names[+bl.dataset.li]);
+      if (e.target.closest('[data-nl]')) { const n = sh.querySelector('input').value.trim(); if (n) add(n); }
+    });
+    Media.pushLayer(sh);
+  }
+  $('sdots').onclick = e => {
+    e.stopPropagation();
+    const a = [...sel]; if (!a.length) return; const one = a.length === 1, o = a[0], R = new Map(rowsOf().map(r => [r.other, r])), W = window.WS;
+    const allUnread = a.every(x => MKU.has(x) || ((R.get(x) || {}).unread > 0)), allLock = a.every(x => LOCK.has(x)), allFav = a.every(x => FAV.has(x));
+    const items = [];
+    if (one) items.push({ label: 'عرض جهة الاتصال', run: async () => { const r = R.get(o) || {}; sel.clear(); paintSel(); await open(o, r.name || ''); setTimeout(() => cur && W.contact && W.contact(cur), 300); } });
+    items.push({ label: allUnread ? 'تمييز كمقروءة' : 'تمييز كغير مقروءة', run: () => {
+      a.forEach(x => { if (allUnread) { MKU.delete(x); if (((R.get(x) || {}).unread) > 0) db.doc('chats/' + chatIdOf(x)).update({ ['unread.' + me.uid]: 0 }).catch(() => {}); } else MKU.add(x); }); MKU.save(); doneSel(); } });
+    items.push({ label: 'تحديد الكل', run: () => { document.querySelectorAll('#list li.ch[data-o]').forEach(li => sel.add(li.dataset.o)); paintSel(); } });
+    items.push({ label: allLock ? 'إلغاء قفل الدردشة' : 'قفل الدردشة', run: () => {
+      if (!allLock && !(W.hasPin && W.hasPin())) return toast('فعّل قفل التطبيق (PIN) من الإعدادات الأول');
+      a.forEach(x => { allLock ? LOCK.delete(x) : (LOCK.add(x), PINS.delete(x)); }); LOCK.save(); PINS.save(); toast(allLock ? 'اتفتحت الدردشة' : 'اتقفلت وبقت في "الدردشات المقفولة"'); doneSel(); } });
+    items.push({ label: allFav ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة', run: () => { a.forEach(x => allFav ? FAV.delete(x) : FAV.add(x)); FAV.save(); doneSel(); } });
+    items.push({ label: 'إضافة إلى القائمة', run: () => listSheet(a) });
+    items.push({ label: 'مسح محتوى الدردشة', bad: true, run: () => confirmSheet('مسح كل الرسايل من عندك؟', 'مسح', () => {
+      a.forEach(x => { CLR[chatIdOf(x)] = ((R.get(x) || {}).t || Date.now()) + 1; }); lsSet('wsClr', CLR); toast('اتمسح محتوى الدردشة من عندك بس'); doneSel(); }) });
+    if (one) { const bl = W.chatActions.find(z => z.id === 'block'); if (bl) { const c = { id: chatIdOf(o), ref: db.doc('chats/' + chatIdOf(o)), other: o }; items.push({ label: bl.label(c), bad: true, run: () => { bl.run(c); doneSel(); } }); } }
+    popMenu($('sdots'), items);
+  };
+  // واجهة للصفحات الخارجية (صفحة بيانات الشخص)
+  const flagOn = (o, k) => SETS[k].has(o);
+  function toggleFlag(o, k) {
+    const S = SETS[k], W = window.WS;
+    if (k === 'lock' && !S.has(o) && !(W.hasPin && W.hasPin())) { toast('فعّل قفل التطبيق (PIN) من الإعدادات الأول'); return false; }
+    S.has(o) ? S.delete(o) : S.add(o); if (k === 'lock') PINS.delete(o); S.save(); PINS.save(); renderList(); return true;
+  }
+  function clearChat(c) {
+    const last = Math.max(ms((chatMeta.get(c.id) || {}).lastAt), ...((c.list || []).map(m => m.at.getTime())), 0);
+    CLR[c.id] = (last || Date.now()) + 1; lsSet('wsClr', CLR);
+    if (cur && cur.id === c.id) draw(); renderList(); toast('اتمسح محتوى الدردشة من عندك بس');
+  }
+  let draftT = 0;
+  const saveDraft = () => { clearTimeout(draftT); draftT = setTimeout(() => { if (!cur) return; const v = $('text').value; if (v.trim()) DRAFT[cur.id] = v; else delete DRAFT[cur.id]; lsSet('wsDraft', DRAFT); }, 350); };
+  // رقمي ظاهر لجهات الاتصال ولا لأ
+  const hidePhone = () => lsGet('wsHidePhone', 0) === 1;
+  const myInfo = () => ({ handle: prof.handle, phone: hidePhone() ? '' : prof.phone });
+  const paintHidePhone = () => { $('hidephone').textContent = hidePhone() ? 'مخفي' : 'ظاهر'; };
+  $('hidephone').onclick = () => { lsSet('wsHidePhone', hidePhone() ? 0 : 1); paintHidePhone(); chatMeta.forEach((_, id) => db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo() }).catch(() => {})); };
   $('q').oninput = renderList;
 
   const nSay = t => { $('nst').textContent = t; };
@@ -360,6 +509,7 @@ function start() {
     $('nstart').disabled = false;
     if (!d.exists) return nSay('مفيش حد بالبيانات دي في Weshapp');
     if (d.data().uid === me.uid) return nSay('ده انت 🙂');
+    { const u = d.data().uid; HINT[u] = Object.assign(HINT[u] || {}, col === 'phones' ? { phone: key } : { handle: key }); lsSet('wsHint', HINT); }
     $('nm').hidden = true; open(d.data().uid, d.data().name);
   };
 
@@ -391,15 +541,16 @@ function start() {
     c.ctx = { get: (fid, mime) => MS.get(id, fid, mime), toast };
     c.hook = (m, row) => { if (m.kind === 'image') Media.hookImage(m, row, c.ctx); else if (m.kind === 'audio') Media.hookAudio(m, row, c.ctx); };
     $('peer').textContent = name; { const a = avatar(name, 'sm'); $('pav').replaceWith(a); a.id = 'pav'; } $('psub').textContent = '';
-    $('text').value = ''; fit(); updSend(); closeEmoji(); $('down').hidden = true; rpBar(); $('rec').hidden = true; $('bar').hidden = false;
+    $('text').value = DRAFT[id] || ''; fit(); updSend(); closeEmoji(); $('down').hidden = true; if (MKU.delete(other)) MKU.save(); rpBar(); $('rec').hidden = true; $('bar').hidden = false;
     $('mlist').replaceChildren();
     show('chat');
     if (st.msgs.length) draw();                      // رسم فوري من الذاكرة (من غير ما نستنى السيرفر)
     if (!meta) {                                      // محادثة جديدة بس: لازم المستند يتعمل قبل الاستماع للرسايل
-      try { await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name } }, { merge: true }), 15000); } catch (e) { if (cur === c) { closeChat(); show('home'); } return fail(e); }
+      try { await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name }, info: { [me.uid]: myInfo() } }, { merge: true }), 15000); } catch (e) { if (cur === c) { closeChat(); show('home'); } return fail(e); }
       if (cur !== c) return;
     }
     if (c.unreadN) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
+    { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
       const pr = ms((x.read || {})[other]), dl = ms((x.delivered || {})[other]), ty = (x.typing || {})[other];
@@ -445,7 +596,8 @@ function start() {
     if (!cur) return; const c = cur, st = c.st, b = box();
     const have = new Set(c.docs.map(m => m.key));
     st.out = st.out.filter(m => !have.has(m.key));
-    const list = c.docs.concat(st.out).filter(m => !HID.has(m.key) && !HID.has(m.id) && !(m.exp && m.exp < Date.now())).sort((a, b) => a.at - b.at);
+    const clr = CLR[c.id] || 0;
+    const list = c.docs.concat(st.out).filter(m => !HID.has(m.key) && !HID.has(m.id) && !(m.exp && m.exp < Date.now()) && !(clr && m.at.getTime() <= clr)).sort((a, b) => a.at - b.at);
     c.list = list; c.byKey = new Map(list.map(m => [m.key, m]));
     const stick = c.first || nearEnd(), keep = b.scrollTop;
     const fresh = list.slice(c.n).filter(m => m.from !== me.uid && m.kind !== 'call').length, lastMine = list.length && list[list.length - 1].from === me.uid;
@@ -486,7 +638,7 @@ function start() {
     cur.lastK = k; cur.lastW = t;
     cur.ref.update({ ['typing.' + me.uid]: { k, t: Date.now() } }).catch(() => {});
   }
-  text.oninput = () => { fit(); updSend(); typing(text.value.trim() ? 'typing' : ''); };
+  text.oninput = () => { fit(); updSend(); typing(text.value.trim() ? 'typing' : ''); saveDraft(); };
   text.onfocus = () => { closeEmoji(); setTimeout(() => { if (cur && nearEnd()) toEnd(); }, 280); };
   text.onblur = () => typing('');
   text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } };
@@ -503,7 +655,7 @@ function start() {
     const t = text.value.trim();
     if (!t || !cur) return;
     const c = cur, rp = c.reply;
-    text.value = ''; fit(); updSend(); c.reply = null; rpBar(); c.lastK = ''; 
+    text.value = ''; fit(); updSend(); c.reply = null; rpBar(); c.lastK = ''; delete DRAFT[c.id]; lsSet('wsDraft', DRAFT); 
     if (isBlocked(c)) return toast('مينفعش تبعت: المحادثة دي محظورة');
     const batch = db.batch(), mref = c.ref.collection('messages').doc(), data = { from: me.uid, kind: 'text', text: t, cli: Media.cli(), at: now() };
     if (rp) data.rp = rp; addTtl(c, data);
@@ -535,6 +687,7 @@ function start() {
   const list = $('mlist');
   list.addEventListener('click', e => {
     if (Date.now() - lpAt < 700) return;
+    const rxp = e.target.closest('.rxs'); if (rxp) { const m = cur && cur.byKey.get(rxp.closest('.mr').dataset.k); if (m) rxSheet(m); return; }
     const a = e.target.closest('a[data-u]'); if (a) { e.preventDefault(); return openUrl(a.dataset.u); }
     const q = e.target.closest('.rq[data-rid]'); if (q) return jumpTo(q.dataset.rid);
     const oc = e.target.closest('.once'); if (oc) { const m = cur && cur.byKey.get(oc.closest('.mr').dataset.k); if (m) openOnce(m); return; }
@@ -548,6 +701,14 @@ function start() {
       const r = await MS.get(c.id, m.fid, m.mime); Media.view(r.url);
       await c.ref.collection('messages').doc(m.id).update({ ['opened.' + me.uid]: true });
     } catch (e) { toast('تعذّر فتح الصورة'); }
+  }
+  // تفاصيل التفاعلات: مين عمل إيه (وتقدر تشيل تفاعلك)
+  function rxSheet(m) {
+    const c = cur; if (!c) return; const who = u => u === me.uid ? 'أنت' : c.name;
+    const sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = `<div class="sh"><i class="gr"></i><h4 class="sht">التفاعلات</h4><ul class="rxl pick">${Object.entries(m.react || {}).map(([u, e]) => `<li data-u="${esc(u)}"><span>${esc(e)}</span><b>${esc(who(u))}</b>${u === me.uid ? '<small>اضغط للإزالة</small>' : ''}</li>`).join('')}</ul></div>`;
+    sh.addEventListener('click', e => { if (e.target === sh) return Media.popLayer(); const li = e.target.closest('li[data-u]'); if (li && li.dataset.u === me.uid && m.id) { Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ ['react.' + me.uid]: FV.delete() }).catch(fail); } });
+    Media.pushLayer(sh);
   }
   // ضغطة مطوّلة = قائمة (رد / تفاعل / حذف) — مفيش "نسخ" في القائمة عن قصد
   let lp = null, lpx = 0, lpy = 0;
@@ -584,13 +745,14 @@ function start() {
     if (!cur) return; const c = cur, mine = m.from === me.uid, canAct = !!m.id && !m.pending && !m.deleted;
     const sh = document.createElement('div'); sh.className = 'wlay sheet';
     const em = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-    sh.innerHTML = `<div class="sh"><i class="gr"></i>${canAct ? `<div class="rxr">${em.map(x => `<button data-e="${x}">${x}</button>`).join('')}</div>` : ''}<div class="ops list">` +
+    sh.innerHTML = `<div class="sh"><i class="gr"></i>${canAct ? `<div class="rxr">${em.map(x => `<button data-e="${x}">${x}</button>`).join('')}<button class="more" data-more="1" aria-label="المزيد">＋</button></div>` : ''}<div class="ops list">` +
       (m.deleted ? '' : `<button data-o="reply">${svg('reply')}رد</button>`) +
       `<button data-o="hide">${svg('trash')}حذف عندي</button>` +
       (mine && canAct ? `<button data-o="del" class="bad">${svg('block')}حذف للجميع</button>` : '') +
       (m.deleted ? '' : WS.msgActions.filter(a => a.show(m, c)).map(a => `<button data-x="${a.id}"${a.bad ? ' class="bad"' : ''}>${svg(a.icon)}${a.label}</button>`).join('')) + '</div></div>';
     sh.addEventListener('click', async e => {
       if (e.target === sh) return Media.popLayer();
+      if (e.target.closest('[data-more]')) { const rx = sh.querySelector('.rxr'); rx.className = 'rxg'; rx.innerHTML = EMOJIS.slice(0, 160).map(x => `<button data-e="${x}">${x}</button>`).join(''); return; }
       const be = e.target.closest('[data-e]'), bo = e.target.closest('[data-o]'), bx = e.target.closest('[data-x]');
       if (bx) { Media.popLayer(); const a = WS.msgActions.find(z => z.id === bx.dataset.x); if (a) a.run(m, c); }
       else if (be) {
@@ -631,7 +793,7 @@ function start() {
     Media.pushLayer(s);
   };
   $('cam').onclick = () => { if (cur) $('fcam').click(); };
-  const picked = e => { const f = e.target.files; e.target.value = ''; if (!cur || !f || !f.length) return; const c = cur; Media.preview(f, (items, cap, once) => items.forEach((it, i) => queueMedia(c, { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: i === 0 ? cap : '', once })), toast); };
+  const picked = e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (!cur || !f.length) return; const c = cur; Media.preview(f, (items, cap, once) => items.forEach((it, i) => queueMedia(c, { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: i === 0 ? cap : '', once })), toast); };
   $('fcam').onchange = picked; $('fgal').onchange = picked;
 
   // ---------- إرسال الوسائط (صور/صوت) ----------
@@ -714,12 +876,14 @@ function start() {
     Media.stopAudio(); Media.closeAll();
     cur = null; $('mlist').replaceChildren(); $('rec').hidden = true;
   }
-  const back = () => { closeChat(); show('home'); };
+  const back = () => { closeChat(); show('home'); renderList(); };
+  document.querySelector('.chd').addEventListener('click', e => { if (cur && e.target.closest('.av,.who')) { const W = window.WS; W.contact && W.contact(cur); } });
   $('back').onclick = back;
   // واجهة للإضافات (extras.js)
   Object.assign(window.WS, {
     db, auth, FV, now, MS, toast, fail, me: () => me, prof: () => prof, cur: () => cur, chats: () => chats, chatMeta, store, HID, hideLocal,
     draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
+    HINT, flagOn, toggleFlag, clearChat, renderList, confirmSheet,
     ensureChat: async (other, name) => { const id = [me.uid, other].sort().join('_'), ref = db.doc('chats/' + id); if (!chatMeta.has(id)) await ref.set({ members: [me.uid, other].sort(), names: { [me.uid]: prof.name, [other]: name } }, { merge: true }); return { id, ref, other, name }; },
     sendRaw: (c, data, last) => { const m = c.ref.collection('messages').doc(), b = db.batch(); b.set(m, { from: me.uid, cli: Media.cli(), at: now(), ...data }); b.update(c.ref, bump(c, last, data.kind)); return b.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: m.id })); },
   });
@@ -728,6 +892,8 @@ function start() {
   App && App.addListener('backButton', () => {
     if (Calls.active()) return toast('أنهي المكالمة الأول');
     if (Media.hasLayer()) Media.popLayer();
+    else if (sel.size && !cur) { sel.clear(); paintSel(); }
+    else if (!cur && !$('home').hidden && tab === 'chats' && view !== 'main') setView('main');
     else if (rec) stopRec(false);
     else if (!$('hm').hidden) $('hm').hidden = true;
     else if (!$('nm').hidden) $('nm').hidden = true;
