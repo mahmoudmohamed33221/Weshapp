@@ -7,7 +7,6 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.handle.matches('^[a-z][a-z0-9_]{2,19}$');
-      // التعديل: التليفون ثابت، والـID ينفع يتغير بس لو فهرس الـID الجديد اتسجل باسمه في نفس العملية
       allow update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.phone == resource.data.phone
         && (request.resource.data.handle == resource.data.handle
@@ -15,21 +14,24 @@ service cloud.firestore {
                 && getAfter(/databases/$(db)/documents/handles/$(request.resource.data.handle)).data.uid == request.auth.uid));
     }
 
-    // فهرس الـID: create بس (يعني مينفعش اتنين ياخدوا نفس الـID ولا حد يعدل ID حد)
     match /handles/{h} {
       allow get: if request.auth != null;
       allow create: if request.auth != null && h.matches('^[a-z][a-z0-9_]{2,19}$')
         && request.resource.data.uid == request.auth.uid;
-      // مسح الـID القديم بتاعي بس، وبعد ما حسابي يبقى بيشاور على ID تاني
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid
         && getAfter(/databases/$(db)/documents/users/$(request.auth.uid)).data.handle != h;
     }
 
-    // فهرس أرقام التليفونات (أرقام بصيغة دولية بدون +)
     match /phones/{p} {
       allow get: if request.auth != null;
       allow create: if request.auth != null && p.matches('^[0-9]{8,15}$')
         && request.resource.data.uid == request.auth.uid;
+    }
+
+    // متصل الآن / آخر ظهور: أي حد مسجل يقرا، صاحبه بس يكتب
+    match /presence/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
     }
 
     match /chats/{id} {
@@ -38,10 +40,58 @@ service cloud.firestore {
         && id == request.resource.data.members[0] + '_' + request.resource.data.members[1];
       allow update: if request.auth.uid in resource.data.members
         && request.resource.data.members == resource.data.members;
+
+      function member() { return request.auth.uid in get(/databases/$(db)/documents/chats/$(id)).data.members; }
+
       match /messages/{m} {
-        function member() { return request.auth.uid in get(/databases/$(db)/documents/chats/$(id)).data.members; }
         allow read: if member();
-        allow create: if member() && request.resource.data.from == request.auth.uid;
+        allow create: if member() && request.resource.data.from == request.auth.uid
+          && (!('text' in request.resource.data) || request.resource.data.text.size() <= 5000);
+        // تفاعل (react): أي طرف. حذف للجميع: صاحب الرسالة بس.
+        allow update: if member() && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['react', 'opened'])
+          || (resource.data.from == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'text', 'fid', 'rp', 'edited'])));
+        allow delete: if member() && resource.data.from == request.auth.uid;
+      }
+
+      // ملفات الصور والصوت (قطع Base64)
+      match /media/{f} {
+        allow read: if member();
+        allow create: if member() && request.resource.data.from == request.auth.uid
+          && request.resource.data.data.size() < 950000;
+        allow update: if false;
+        allow delete: if member() && resource.data.from == request.auth.uid;
+      }
+    }
+
+    // الحالات (24 ساعة): أي مستخدم مسجل يقرا، صاحبها بس يكتب/يمسح، والمشاهدون بيسجّلوا مشاهدتهم بس
+    match /statuses/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null && (resource.data.uid == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers']));
+      match /media/{f} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && request.resource.data.from == request.auth.uid
+          && request.resource.data.data.size() < 950000;
+        allow delete: if request.auth != null && resource.data.from == request.auth.uid;
+      }
+    }
+
+    // المكالمات (إشارات WebRTC)
+    match /calls/{id} {
+      allow create: if request.auth != null && request.resource.data.caller == request.auth.uid;
+      allow read, update: if request.auth != null
+        && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid);
+      match /ice/{i} {
+        function inCall() {
+          let c = get(/databases/$(db)/documents/calls/$(id)).data;
+          return request.auth != null && (c.caller == request.auth.uid || c.callee == request.auth.uid);
+        }
+        allow read: if inCall();
+        allow create: if inCall() && request.resource.data.from == request.auth.uid;
       }
     }
   }
