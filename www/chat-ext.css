@@ -228,3 +228,106 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .pmenu button.bad{color:#ff8a8a}
 .pmenu .pm-ar{font-size:12px;color:var(--mut)}
 .pmenu .pm-back{color:var(--acc);border-bottom:1px solid var(--line);justify-content:flex-start}
+
+/* =====================================================================
+   شكل الشات — منقول من صيدلية عوف (فقاعات / صحين / ساعة / صوت / صور / شريط الكتابة)
+   بألوان Weshapp (الفقاعة المرسلة بتدرّجها، والمستلمة بلون --in، والأكسنت --acc)
+   ===================================================================== */
+/* -- الفقاعة -- */
+.mr{margin-top:2px}.mr.g{margin-top:9px}
+.bb{max-width:min(80%,420px);padding:6px 10px 9px;border-radius:14px;font-size:15px;line-height:1.55;box-shadow:0 1px 1px #00000059;overflow-wrap:anywhere}
+.me .bb{box-shadow:0 1px 1px #00000059}
+.th .bb{box-shadow:0 1px 1px #00000059}
+.mr.g .bb::before{display:none}
+.me.g .bb{border-top-left-radius:4px}
+.th.g .bb{border-top-right-radius:4px}
+.tx{line-height:1.55}
+.tx::after,.me .tx::after{width:50px}
+.th .tx::after{width:44px}
+.bb.ltr .tx::after,.me .bb.ltr .tx::after{width:50px}
+/* -- الوقت + الصحين (نفس أيقونات الصيدلية، لون الكلام نفسه) -- */
+.mr .mt{position:absolute;bottom:4px;left:4px;right:auto;display:flex;flex-direction:row-reverse;align-items:center;gap:2px;font-size:9.5px;line-height:1;color:inherit;opacity:.75;direction:ltr}
+.bb.ltr .mt{left:auto;right:4px}
+.mr .mt time{direction:rtl}
+.mr .mt em{margin-inline-end:3px}
+.mr .mt .tkw{display:inline-flex;width:14px;height:11px}
+.mr .mt .tkw svg{width:100%;height:100%}
+.tk{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mr .mt .tk,.mr .mt .tk.sent,.mr .mt .tk.del{stroke:currentColor;stroke-width:1.9}
+.tk.pend,.mr .mt .tk.pend{stroke-width:1.6}
+.tk.read,.mr .mt .tk.read,.th .mt .tk.read,.me .mt .tk.read{stroke:var(--blue);opacity:1}
+.tk.fail,.mr .mt .tk.fail{stroke:#ef4444;stroke-width:1.8;cursor:pointer}
+.mr.failed .bb{outline:1.5px solid #ef4444}
+.mr .mt .tkw .tk.read{opacity:1}
+/* -- فاصل اليوم / غير مقروء / مكالمات -- */
+.dp{margin:12px 0 6px}
+.dp span{background:#ffffff12;color:var(--mut);font-size:12px;font-weight:700;padding:3px 12px;border-radius:12px;border:0;box-shadow:none}
+.ud{width:max-content;max-width:90%;margin:12px auto 6px;background:#1fe6a024;color:var(--acc);font-size:12px;font-weight:700;padding:3px 12px;border-radius:12px}
+.mr.cl{margin:10px 0}
+.mr.cl span{background:#ffffff12;color:var(--mut);padding:4px 12px;border-radius:12px;font-size:12px;border:0}
+.mr.cl span.bad{color:#ff9a9a}
+/* -- اقتباس الرد -- */
+.mr .rq{display:block;border-inline-start:3px solid var(--acc);background:#7f7f7f29;border-radius:8px;padding:4px 9px;margin:0 0 6px;cursor:pointer;min-width:0;overflow:hidden}
+.mr .rq b{display:block;font-size:12px;color:var(--acc);font-weight:800}
+.mr .rq span{display:block;font-size:12.5px;color:var(--mut);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.me .rq{border-inline-start-color:#ffffffb3;background:#0000002e}
+.me .rq b{color:#fff}.me .rq span{color:#fff;opacity:.75}
+.bb.img .rq{margin:4px 4px 5px}
+/* -- صور -- */
+.bb.img{padding:3px 3px 5px}
+.bb.img .im{border-radius:11px;background:#ffffff12}
+.bb.img:not(.hascap) .mt{bottom:7px;left:7px;background:#00000073;color:#fff;border-radius:10px;padding:1px 6px;opacity:1}
+.bb.img.hascap .mt{background:none;color:inherit;opacity:.75;bottom:2px;left:5px;padding:0}
+.bb.img.hascap .tx.cap{padding:5px 7px 0;font-size:14.5px}
+.bb.img .cap::after{width:58px}
+.up{background:#00000059}
+/* -- رسالة صوتية -- */
+.bb.aud{min-width:226px}
+.bb.aud.hasau{width:80%;max-width:312px;padding:8px 10px 8px;overflow:hidden}
+.au{display:flex;align-items:center;gap:6px;direction:ltr}
+.mr .ap,.th .ap,.me .ap{width:38px;height:44px;border-radius:50%;background:transparent;color:var(--tx);opacity:.7;display:grid;place-items:center;flex:none;position:relative;transition:transform .12s,opacity .15s}
+.me .ap{color:#fff}
+.mr .ap:active{transform:scale(.86);opacity:1}
+.mr .ap svg{width:30px;height:30px}
+.mr .ap.busy::after{border-top-color:var(--acc);inset:6px}
+.ap.want::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#1fe6a024}
+.am{position:relative;height:52px;flex:1;min-width:0}
+.mr .aw{position:absolute;inset:auto;left:0;right:0;top:50%;margin-top:-17px;height:28px;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.mr .wb{position:absolute;inset:0 6px;--p:0%;--bu:rgba(127,127,127,.5);--bp:var(--acc)}
+.me .wb{--bu:rgba(255,255,255,.4);--bp:#fff}
+.mr .wb i{width:2px;border-radius:1px;background:var(--bu)}
+.mr .wc i{background:var(--bp)}
+.mr .wd{width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--bp);transition:transform .12s}
+.mr.scrub .wd{transform:scale(1.35)}
+.bb.aud .ar{position:absolute;left:0;right:0;bottom:-1px;display:flex;align-items:center;justify-content:space-between;height:14px;padding:0 1px;font-size:11px;color:var(--mut);direction:ltr}
+.me .bb.aud .ar{color:#ffffffbf}
+.bb.aud .ar .mt{position:static;display:flex;flex-direction:row-reverse;align-items:center;gap:3px;font-size:11px;opacity:1;color:inherit;background:none;padding:0}
+.mr .ad{position:static;font-variant-numeric:tabular-nums;color:inherit}
+.slot{position:relative;width:52px;height:52px;flex:none;display:grid;place-items:center}
+.sv{position:relative;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff}
+.sv>svg{width:27px;height:27px}
+.sv .mb{position:absolute;bottom:-3px;right:-6px;width:20px;height:20px;color:var(--acc);filter:drop-shadow(0 0 2px var(--in));display:grid;place-items:center}
+.sv .mb svg{width:15px;height:15px}
+.me .sv .mb{right:auto;left:-6px;color:var(--mut);filter:drop-shadow(0 0 2px #0a5f86)}
+.mr.heard .sv .mb{color:var(--mut)}
+.me .sv{background:linear-gradient(135deg,#6b7280,#374151)}
+.mr .as{display:none;width:54px;height:34px;border-radius:17px;background:#7f7f7f4d;color:var(--tx);font-size:14px;font-weight:800;place-items:center}
+.mr.playing .as{display:grid}
+.mr.playing .sv{display:none}
+/* -- شريط الكتابة + التسجيل + زرار النزول -- */
+#chat footer{gap:7px;padding:7px 8px calc(env(safe-area-inset-bottom) + 8px)}
+.fld{border-radius:24px;padding:0 4px 0 12px;min-height:48px;border:1px solid #ffffff14}
+.fld .ib{width:40px;height:44px;border-radius:50%;color:var(--mut)}
+.fld .ib svg{width:23px;height:23px}
+#text{min-height:48px;height:48px;font-size:16px;line-height:24px;padding:12px 4px}
+.sendb{width:46px;height:46px}
+.sendb svg{width:21px;height:21px}
+#rec{gap:7px;padding:7px 8px calc(env(safe-area-inset-bottom) + 8px)}
+#rec .rm{height:46px;border-radius:23px;padding:0 14px;gap:10px}
+#rec b{font-size:15px;min-width:42px}
+#rdel{width:46px;height:46px;border-radius:50%;color:#ef4444;background:#ef44441f}
+#down{width:42px;height:42px}
+/* -- سحب الفقاعة للرد -- */
+.mr.go::before{left:-40px;width:32px;height:32px;margin-top:-16px;top:50%;transform:none;border-radius:50%;background:var(--grad);color:var(--on);display:grid;place-items:center;font-size:18px}
+.mr.hl .bb{animation:wsHl2 1.4s ease-out}
+@keyframes wsHl2{0%,40%{filter:brightness(1.7)}100%{filter:none}}
