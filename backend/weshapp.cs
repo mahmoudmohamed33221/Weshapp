@@ -111,7 +111,9 @@ function registerUser_(tok, pwHash) {
     idx.getRange(row, C.email).setValue(d.email || '');
     idx.getRange(row, C.phone).setValue(phone);
     idx.getRange(row, C.seen).setNumberFormat(DATE_FMT).setValue(now);
-    if (hash && !old[C.pw - 1]) idx.getRange(row, C.pw).setValue(hash);
+    // أي مرة تيجي بصمة سليمة (64 حرف هكس) بنكتبها، حتى لو كان فيه قيمة قبل كده —
+    // عشان لو أول مرة فشلت (نت بطيء وقت التسجيل مثلاً) تتصحح لوحدها أول ما المستخدم يسجّل دخول تاني
+    if (hash) idx.getRange(row, C.pw).setValue(hash);
   }
   // لو المستخدم غيّر الـID: نغيّر اسم ورقته بدل ما نعمل ورقة جديدة
   if (oldHandle && oldHandle !== d.handle) {
@@ -344,7 +346,10 @@ function indexSheet_(ss) {
 }
 
 function normH_(s) {
-  return String(s || '').toLowerCase().replace(/[\s_\-()]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  return String(s || '').trim().toLowerCase()
+    .replace(/[\u200b-\u200f\u00a0\ufeff]/g, '')     // مسافات/محارف مخفية (NBSP، RTL mark...)
+    .replace(/[\s_\-()]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 }
 
 /** بيرجّع {الحقل: رقم العمود} من صف العناوين. أي عمود ناقص بيتضاف في آخر الصف. */
