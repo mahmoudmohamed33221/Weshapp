@@ -11,7 +11,8 @@ import com.getcapacitor.BridgeActivity;
 /**
  * حماية الـAPK:
  *  - FLAG_SECURE: يمنع لقطة الشاشة وتسجيل الشاشة ويخفي محتوى التطبيق في "التطبيقات الأخيرة".
- *  - منع الضغطة المطوّلة على الـWebView (مفيش تحديد/نسخ/قائمة النظام).
+ *  - منع الضغطة المطوّلة على الصور والروابط (مفيش تحديد/قائمة نظام)، لكن جوه خانات الكتابة
+ *    (إيميل / باسورد / بحث / رسالة) الضغطة المطوّلة شغّالة عشان قائمة "لصق".
  *  - قفل فحص الـWebView (chrome://inspect).
  * وللمكالمات: لما التطبيق يتفتح من إشعار مكالمة بيظهر فوق شاشة القفل ويشغّل الشاشة.
  * لو عايز تسمح بلقطات الشاشة: شيل سطر FLAG_SECURE.
@@ -50,8 +51,19 @@ public class MainActivity extends BridgeActivity {
         try {
             WebView.setWebContentsDebuggingEnabled(false);
             WebView w = getBridge().getWebView();
-            w.setLongClickable(false);
-            w.setOnLongClickListener(v -> true);
+            w.setLongClickable(true);
+            // بنمنع الضغطة المطوّلة على الصور/الروابط بس. أي حاجة تانية (خانات الكتابة) بتعدّي للنظام عشان "لصق"
+            w.setOnLongClickListener(v -> {
+                try {
+                    int t = ((WebView) v).getHitTestResult().getType();
+                    return t == WebView.HitTestResult.IMAGE_TYPE
+                        || t == WebView.HitTestResult.SRC_ANCHOR_TYPE
+                        || t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                        || t == WebView.HitTestResult.PHONE_TYPE
+                        || t == WebView.HitTestResult.EMAIL_TYPE
+                        || t == WebView.HitTestResult.GEO_TYPE;
+                } catch (Throwable ignored) { return false; }
+            });
             w.setHapticFeedbackEnabled(false);
             w.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         } catch (Throwable ignored) { }
