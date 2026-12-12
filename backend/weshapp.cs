@@ -417,5 +417,5 @@ function val_(v) {
 }
 
 function json_(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).sewwcwfwcswfwfswdwdstMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
