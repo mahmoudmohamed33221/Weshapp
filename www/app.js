@@ -154,9 +154,33 @@ function start() {
   let savedBg = 'waves'; try { savedBg = localStorage.getItem('wsBg') || 'waves'; } catch (e) {}
   setBg(savedBg);
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
-  $('dots').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
-  $('m-settings').onclick = () => setTab('settings');
-  document.addEventListener('click', () => { $('menu').hidden = true; });
+  // ---------- قائمة منبثقة صغيرة (زي واتساب): بتنزل من نفس جنب الـ⋮ مش من تحت ----------
+  // items: [{ label, bad, run }] أو [{ label, more: [items…] }] لقائمة فرعية (المزيد)
+  function popMenu(anchor, items) {
+    const r = anchor.getBoundingClientRect(), left = (r.left + r.width / 2) < innerWidth / 2;
+    const lay = document.createElement('div'); lay.className = 'wlay popl';
+    const box = document.createElement('div'); box.className = 'pmenu ' + (left ? 'L' : 'R'); box.setAttribute('role', 'menu');
+    box.style.top = Math.max(6, r.top + 6) + 'px'; box.style[left ? 'left' : 'right'] = '8px';
+    const fill = (list, sub) => {
+      box.replaceChildren(...(sub ? [Object.assign(document.createElement('button'), { className: 'pm-back', textContent: 'رجوع', onclick: e => { e.stopPropagation(); fill(items); } })] : []).concat(list.map(it => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-i' + (it.bad ? ' bad' : '');
+        const t = document.createElement('span'); t.textContent = typeof it.label === 'function' ? it.label() : it.label; b.append(t);
+        if (it.more) { const a = document.createElement('i'); a.className = 'pm-ar'; a.textContent = '◂'; b.append(a); }
+        b.onclick = e => { e.stopPropagation(); if (it.more) return fill(it.more, true); Media.popLayer(); setTimeout(() => it.run && it.run(), 30); };
+        return b;
+      })));
+    };
+    fill(items); lay.append(box);
+    lay.addEventListener('click', e => { if (e.target === lay) Media.popLayer(); });
+    Media.pushLayer(lay);
+  }
+  $('dots').onclick = e => {
+    e.stopPropagation();
+    popMenu($('dots'), [
+      { label: 'محادثة جديدة', run: () => $('add').click() },
+      { label: 'الإعدادات', run: () => setTab('settings') },
+    ]);
+  };
 
   $('out').onclick = async () => {
     try { if (pushToken && me) await timeout(db.doc('users/' + me.uid).update({ fcmTokens: FV.arrayRemove(pushToken) }), 5000); } catch (e) {}
@@ -582,20 +606,17 @@ function start() {
     Media.pushLayer(sh);
   }
 
-  // قائمة المحادثة (⋮)
-  $('cdots').onclick = () => {
-    if (!cur) return;
-    const sh = document.createElement('div'); sh.className = 'wlay sheet';
-    sh.innerHTML = `<div class="sh"><i class="gr"></i><div class="ops list"><button data-o="clear" class="bad">${svg('trash')}مسح المحادثة (عندي بس)</button><button data-o="bg">${svg('image')}تغيير خلفية المحادثات</button>${WS.chatActions.map(a => `<button data-x="${a.id}"${a.bad ? ' class="bad"' : ''}>${svg(a.icon)}${typeof a.label === 'function' ? a.label(cur) : a.label}</button>`).join('')}</div></div>`;
-    sh.addEventListener('click', e => {
-      if (e.target === sh) return Media.popLayer(); const bx = e.target.closest('[data-x]');
-      if (bx) { Media.popLayer(); const a = WS.chatActions.find(z => z.id === bx.dataset.x); if (a) a.run(cur); return; }
-      const b = e.target.closest('[data-o]'); if (!b) return;
-      Media.popLayer();
-      if (b.dataset.o === 'clear') { (cur.list || []).forEach(m => hideLocal(m.key)); draw(); toast('اتمسحت من عندك بس'); }
-      else { const order = ['plain', 'dots', 'waves', 'doodle'], n = order[(order.indexOf($('cbody').dataset.bg) + 1) % 4]; setBg(n); }
-    });
-    Media.pushLayer(sh);
+  // قائمة المحادثة (⋮): قائمة صغيرة من جنب الـ⋮ زي واتساب
+  $('cdots').onclick = e => {
+    e.stopPropagation(); if (!cur) return;
+    const act = id => WS.chatActions.find(z => z.id === id), lbl = a => () => (typeof a.label === 'function' ? a.label(cur) : a.label);
+    const nextBg = () => { const order = ['plain', 'dots', 'waves', 'doodle'], n = order[(order.indexOf($('cbody').dataset.bg) + 1) % 4]; setBg(n); };
+    const items = [];
+    ['search', 'ttl'].forEach(id => { const a = act(id); if (a) items.push({ label: lbl(a), run: () => a.run(cur) }); });
+    items.push({ label: 'سمة الدردشة', run: nextBg });
+    const bl = act('block'); if (bl) items.push({ label: lbl(bl), bad: true, run: () => bl.run(cur) });
+    items.push({ label: 'المزيد', more: [{ label: 'مسح محتوى الدردشة', bad: true, run: () => { if (!cur) return; (cur.list || []).forEach(m => hideLocal(m.key)); draw(); toast('اتمسحت من عندك بس'); } }] });
+    popMenu($('cdots'), items);
   };
 
   // ---------- الإرفاق: كاميرا / معرض ----------
