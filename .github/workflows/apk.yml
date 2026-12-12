@@ -13,12 +13,63 @@ jobs:
       - run: npx cap add android
       - run: npx capacitor-assets generate --android --iconBackgroundColor '#10252a' --splashBackgroundColor '#11191e' --splashBackgroundColorDark '#11191e'
       - name: Firebase config + stable signing key + versionCode + notifications permission
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           cp google-services.json android/app/google-services.json
-          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          # ---- مفتاح التوقيع الثابت ----
+          # لو عملت Secret باسم KEYSTORE_B64 (الأفضل أمنياً) بنستخدمه، وإلا بنستخدم debug.keystore اللي في المستودع
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > android/app/ws.keystore; else cp debug.keystore android/app/ws.keystore; fi
+          cp android/app/ws.keystore ~/.android/debug.keystore
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  wsfixed {
+                      storeFile file("ws.keystore")
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+              buildTypes {
+                  debug { signingConfig signingConfigs.wsfixed }
+              }
+          }
+          GRADLE
+          # ---- رقم النسخة: بالدقائق من 1970 (بيزيد دايماً حتى لو المستودع اتعمل من جديد) ----
+          VC=$(( $(date +%s) / 60 ))
+          sed -i "s/versionCode 1/versionCode $VC/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.$VC\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
           grep -q POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' android/app/src/main/AndroidManifest.xml
+      - name: Permissions (camera, mic, calls) + native lockdown
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS VIBRATE WAKE_LOCK; do
+            grep -q "android.permission.$P\"" $M || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" $M
+          done
+          grep -q "android.hardware.camera" $M || sed -i 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application#' $M
+          sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $M
+          cp android-native/MainActivity.java android/app/src/main/java/com/mgaper/weshapp/MainActivity.java
+          cp android-native/WsMessagingService.java android/app/src/main/java/com/mgaper/weshapp/WsMessagingService.java
+          grep -q "USE_FULL_SCREEN_INTENT" $M || sed -i 's#<application#<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <application#' $M
+          grep -q "WsMessagingService" $M || sed -i 's#</application>#    <service android:name=".WsMessagingService" android:exported="false"><intent-filter android:priority="100"><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>\n    </application>#' $M
+          sed -i '0,/^dependencies {/s##dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.0"#' android/app/build.gradle
+          grep -n "WsMessagingService\|firebase-messaging" $M android/app/build.gradle
+          grep -n "permission\|allowBackup" $M
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Verify signing key (لازم البصمة تكون ثابتة في كل نسخة)
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          GOT=$($BT/apksigner verify --print-certs $APK | grep "certificate SHA-256" | head -1 | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
+          WANT=$(keytool -list -keystore android/app/ws.keystore -storepass android -alias androiddebugkey | grep "SHA-256" | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK signing SHA-256 : $GOT"
+          echo "Keystore SHA-256    : $WANT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::الـAPK مش متوقّع بالمفتاح الثابت!"; exit 1; }
+          echo "SIGNING OK -> $GOT" >> $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with: {name: Weshapp-apk, path: android/app/build/outputs/apk/debug/app-debug.apk}
