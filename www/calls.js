@@ -11,6 +11,8 @@
   const ICE = () => (root.ICE_SERVERS && root.ICE_SERVERS.length ? root.ICE_SERVERS : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }]);
   const fmt = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), r = s % 60; return (typeof num === 'function' ? num(m) + ':' + (r < 10 ? '٠' : '') + num(r) : m + ':' + (r < 10 ? '0' : '') + r); };
   const ico = n => (typeof svg === 'function' ? svg(n) : '');
+  // رسالة خطأ واضحة بدل "شوف النت" (غالباً المشكلة مش في النت)
+  const callErr = e => { const c = (e && (e.code || e.name || e.message)) || ''; return c === 'permission-denied' ? 'Firebase رفض المكالمة: انشر Rules الجديدة (firestore.rules) من الـConsole' : c === 'app/timeout' || c === 'unavailable' ? 'السيرفر بطيء أو مفيش اتصال، جرب تاني' : 'مقدرتش أبدأ المكالمة (' + c + ')'; };
   const withTo = (p, t) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code: 'app/timeout' }), t))]);
 
   Calls.active = () => !!call;
@@ -21,7 +23,7 @@
   let iceCache = null, iceAt = 0;
   async function loadIce() {
     if (iceCache && now() - iceAt < 3000000) return iceCache;
-    try { const r = O.getIce ? await withTo(O.getIce(), 4500) : null; if (r && r.length) { iceCache = r.concat(ICE()); iceAt = now(); } } catch (e) {}
+    try { const r = O.getIce ? await withTo(O.getIce(), 7000) : null; if (r && r.length) { iceCache = r.concat(ICE()); iceAt = now(); } } catch (e) {}
     return iceCache;
   }
 
@@ -89,7 +91,7 @@
     }
   }
   function makePC() {
-    pc = new RTCPeerConnection({ iceServers: iceCache || ICE(), bundlePolicy: 'max-bundle' });
+    pc = new RTCPeerConnection({ iceServers: iceCache || ICE(), bundlePolicy: 'max-bundle', iceCandidatePoolSize: 4 });
     ls.getTracks().forEach(t => pc.addTrack(t, ls));
     rstream = new MediaStream();
     pc.ontrack = e => {
@@ -103,7 +105,10 @@
       if (!pc || !call) return; const s = pc.connectionState;
       if (s === 'connected') { clearTimeout(dc); if (!call.connectedAt) { call.connectedAt = now(); stopTones(); startTimer(); wakeOn(); } else startTimer(); }
       else if (s === 'disconnected') { status('الاتصال ضعيف… جاري إعادة المحاولة'); clearTimeout(dc); dc = setTimeout(() => { if (pc && pc.connectionState !== 'connected') end('ended', 'الاتصال انقطع'); }, 12000); }
-      else if (s === 'failed') { end('ended', 'فشل الاتصال (جرب شبكة تانية)'); }
+      else if (s === 'failed') {
+        const turn = (iceCache || ICE()).some(x => [].concat(x.urls || []).some(u => /^turns?:/.test(u)));
+        end('ended', turn ? 'فشل الاتصال (جرب شبكة تانية)' : 'فشل الاتصال: لازم خادم TURN (شوف config.js)');
+      }
     };
   }
   const pushIce = c => { if (call) call.ref.collection('ice').add({ from: O.me().uid, c }).catch(() => {}); };
@@ -136,7 +141,7 @@
       await loadIce(); makePC(); tones('out');
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await withTo(ref.set({ caller: me.uid, callee: peer, callerName: me.name, calleeName: name, kind, state: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, ts: now(), createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 15000);
-    } catch (e) { O.toast('مقدرتش أبدأ المكالمة، شوف النت'); return cleanup(); }
+    } catch (e) { O.toast(callErr(e)); return cleanup(); }
     flushIce(); listenIce();
     O.notify({ action: 'call', callId: ref.id, event: 'ring' });
     unDoc = ref.onSnapshot(onDoc);
@@ -184,7 +189,7 @@
       const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
       await withTo(call.ref.update({ answer: { type: ans.type, sdp: ans.sdp }, state: 'accepted', startedAt: now() }), 15000);
       flushIce();
-    } catch (e) { O.toast('فشل الرد على المكالمة'); end('ended'); }
+    } catch (e) { O.toast(callErr(e).replace('مقدرتش أبدأ', 'فشل الرد على')); end('ended'); }
   }
 
   // ---------- إنهاء ----------
