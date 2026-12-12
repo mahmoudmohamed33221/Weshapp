@@ -105,13 +105,13 @@
     let au = null, loading = null, want = false, rate = 1, raf = 0, scrub = false, sp = 0;
     const total = () => au && isFinite(au.duration) && au.duration ? au.duration : (m.dur || 1);
     const prog = p => wb.style.setProperty('--p', (p * 100).toFixed(2) + '%');
-    const ui = pl => { btn.innerHTML = ico(pl ? 'pause' : 'play'); row.classList.toggle('playing', pl); };
+    const ui = pl => { btn.innerHTML = ico(pl ? 'pause' : 'play'); row.classList.toggle('playing', pl); if (pl) row.classList.add('heard'); };
     const loop = () => { if (!au || au.paused) { raf = 0; return; } if (!scrub) { prog(Math.min(1, au.currentTime / total())); tm.textContent = (typeof dur === 'function' ? dur(au.currentTime) : ''); } raf = requestAnimationFrame(loop); };
     const attach = r => {
       au = new Audio(); au.preload = 'auto'; au.src = r.url;
       au.addEventListener('play', () => { ui(true); if (!raf) raf = requestAnimationFrame(loop); });
       au.addEventListener('pause', () => ui(false));
-      au.addEventListener('ended', () => { ui(false); prog(0); tm.textContent = dur(m.dur); });
+      au.addEventListener('ended', () => { ui(false); prog(0); tm.textContent = dur(m.dur); row.classList.add('heard'); });
       au.addEventListener('error', () => { ui(false); au = null; if (ctx.toast) ctx.toast('الجهاز مش بيدعم تشغيل الرسالة دي'); });
     };
     const load = () => {
