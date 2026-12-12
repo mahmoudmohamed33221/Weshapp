@@ -1,15 +1,17 @@
 // ===== حارس الحماية: منع النسخ / القائمة المطوّلة / كليك يمين / أدوات المطوّر =====
 // على الـAPK الحماية الأساسية بتيجي من MainActivity.java (منع الضغطة المطوّلة + منع لقطة الشاشة + قفل الـDevTools).
-// الملف ده بيكمّلها على مستوى الصفحة (وبيفيد كمان لو اتفتح من متصفح الكمبيوتر).
+// (الضغطة المطوّلة مسموحة جوه خانات الكتابة بس عشان اللصق.) الملف ده بيكمّلها على مستوى الصفحة (وبيفيد كمان لو اتفتح من متصفح الكمبيوتر).
 (function () {
   'use strict';
   var isField = function (t) { return !!(t && t.closest && t.closest('input,textarea,[contenteditable="true"]')); };
   var stop = function (e) { try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {} return false; };
 
   // 1) أحداث النسخ والقائمة والسحب والتحديد (التحديد مسموح جوه خانات الكتابة بس)
-  ['contextmenu', 'copy', 'cut', 'dragstart', 'drop', 'auxclick'].forEach(function (n) { document.addEventListener(n, stop, true); });
+  ['copy', 'cut', 'dragstart', 'drop'].forEach(function (n) { document.addEventListener(n, stop, true); });
+  // استثناء: الضغطة المطوّلة / كليك يمين جوه خانات الكتابة (إيميل، باسورد، بحث، رسالة…) عشان اللصق يشتغل
+  ['contextmenu', 'auxclick'].forEach(function (n) { document.addEventListener(n, function (e) { if (!isField(e.target)) stop(e); }, true); });
   document.addEventListener('selectstart', function (e) { if (!isField(e.target)) stop(e); }, true);
-  document.addEventListener('mousedown', function (e) { if (e.button === 2) stop(e); }, true);
+  document.addEventListener('mousedown', function (e) { if (e.button === 2 && !isField(e.target)) stop(e); }, true);
   // لو اتعمل تحديد بأي طريقة برا خانات الكتابة: نمسحه فوراً
   document.addEventListener('selectionchange', function () {
     try {
