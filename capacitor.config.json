@@ -1,1 +1,1 @@
-{"appId":"com.mgaper.weshapp","appName":"Weshapp","webDir":"www"}
+{"appId":"com.mgaper.weshapp","appName":"Weshapp","webDir":"www","android":{"webContentsDebuggingEnabled":false,"allowMixedContent":false}}
