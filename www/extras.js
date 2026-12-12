@@ -245,6 +245,82 @@
   lock();                                                       // أول ما التطبيق يفتح
   document.addEventListener('visibilitychange', () => { if (document.hidden) awayAt = now(); else if (awayAt && now() - awayAt > 20000) lock(); });
 
+  // =====================================================================
+  //  اتاحة القفل للدردشات المقفولة (app.js بيستخدمهم)
+  // =====================================================================
+  W.hasPin = hasPin;
+  W.askPin = cb => pinPad('أدخل رمز القفل', 'للدخول للدردشات المقفولة', async (v, o) => {
+    if (now() < until) { o.querySelector('.sb').textContent = 'استنى ' + Math.ceil((until - now()) / 1000) + ' ثانية'; return false; }
+    if ((await hashPin(v)) === localStorage.getItem(PK)) { fails = 0; o.remove(); cb(); return true; }
+    if (++fails >= 5) { until = now() + 30000; fails = 0; o.querySelector('.sb').textContent = 'محاولات كتير — استنى ٣٠ ثانية'; } else o.querySelector('.sb').textContent = 'الرمز غلط';
+    return false;
+  }, { cancel: true });
+
+  // =====================================================================
+  //  صفحة بيانات الشخص (زي واتساب): بتفتح لما تدوس على صورته أو اسمه فوق في الشات
+  // =====================================================================
+  const fmtPhone = p => { p = String(p || '').replace(/\D/g, ''); if (!p) return ''; return '+' + (p.replace(/^(20)(\d{2})(\d{4})(\d{4})$/, '$1 $2 $3 $4')); };
+  W.contact = c => {
+    if (!c) return;
+    const meta = () => W.chatMeta.get(c.id) || {}, act = id => W.chatActions.find(z => z.id === id);
+    const info = (meta().info || {})[c.other] || {}, hint = W.HINT[c.other] || {};
+    const phone = fmtPhone(info.phone || hint.phone), handle = info.handle || hint.handle || '';
+    const imgs = (c.list || []).filter(m => m.kind === 'image' && !m.once && !m.deleted && (m.local || m.fid)).slice().reverse();
+    const links = (c.list || []).filter(m => m.kind === 'text' && !m.deleted && /https?:\/\/|www\./i.test(m.text || '')).length;
+    const voices = (c.list || []).filter(m => m.kind === 'audio' && !m.deleted).length;
+    const v = E('div', 'wlay cinfo', `
+      <div class="ct"><button class="ib cx" data-a="x" aria-label="رجوع">${svg('back')}</button><button class="ib" data-a="m" aria-label="المزيد">${svg('dots')}</button></div>
+      <div class="hero"><div class="avh"></div><h2></h2><div class="ph"></div><div class="ps"></div></div>
+      <div class="acts"><button data-a="a">${svg('call')}صوتية</button><button data-a="v">${svg('video')}فيديو</button><button data-a="s">${svg('search')}بحث</button></div>
+      <div class="card2">
+        <div class="mh"><b>وسائط وروابط ومستندات</b><span>${num(imgs.length + links + voices)}</span></div>
+        <div class="strip"></div>
+      </div>
+      <div class="card2">
+        <button class="row2" data-a="mute">${svg('bellOff')}<span class="rt">كتم الإشعارات<small>جوه التطبيق</small></span><i class="sw"></i></button>
+        <button class="row2" data-a="ttl">${svg('timer')}<span class="rt">رسائل ذاتية الاختفاء<small class="ttlv"></small></span></button>
+        <button class="row2" data-a="lock">${svg('lock')}<span class="rt">قفل الدردشة<small>اقفل الدردشة دي وخبّيها في "الدردشات المقفولة"</small></span><i class="sw"></i></button>
+        <button class="row2" data-a="fav">${svg('star')}<span class="rt">إضافة إلى المفضلة</span><i class="sw"></i></button>
+      </div>
+      <div class="card2">
+        <button class="row2 bad" data-a="clr">${svg('trash')}<span class="rt">مسح محتوى الدردشة</span></button>
+        <button class="row2 bad" data-a="blk">${svg('block')}<span class="rt blk"></span></button>
+      </div>`);
+    const hero = v.querySelector('.hero'); hero.querySelector('.avh').replaceWith(avatar(c.name, ''));
+    hero.querySelector('h2').textContent = c.name;
+    hero.querySelector('.ph').textContent = phone || (handle ? '@' + handle : '');
+    const strip = v.querySelector('.strip');
+    if (!imgs.length) strip.append(E('div', 'none', links || voices ? 'مفيش صور في المحادثة دي' : 'لسه مفيش وسائط أو روابط'));
+    imgs.slice(0, 16).forEach(m => {
+      const tb = E('div', 'tb', '<img alt="" draggable="false">'), im = tb.firstChild; strip.append(tb); let url = '';
+      (m.local ? Promise.resolve(m.local) : W.MS.get(c.id, m.fid, m.mime)).then(r => { url = r.url; im.src = url; }).catch(() => {});
+      tb.onclick = () => { if (url) Media.view(url); };
+    });
+    const ttlName = () => { const t = meta().ttl || 0; return (TTLS.find(x => x[0] === t) || TTLS[0])[1]; };
+    const paint = () => {
+      const ps = v.querySelector('.ps'), sub = $('psub'); ps.textContent = sub ? sub.textContent : ''; ps.className = 'ps' + (sub && sub.className === 'on' ? ' on' : '');
+      [['mute', 'mute'], ['lock', 'lock'], ['fav', 'fav']].forEach(([a, k]) => v.querySelector(`[data-a="${a}"] .sw`).classList.toggle('on', W.flagOn(c.other, k)));
+      v.querySelector('.ttlv').textContent = ttlName();
+      const bl = act('block'); v.querySelector('.blk').textContent = bl ? (typeof bl.label === 'function' ? bl.label(c) : bl.label) + ' ' + c.name : '';
+    };
+    paint(); const iv = setInterval(paint, 1000);
+    v.addEventListener('click', e => {
+      const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
+      if (a === 'x') return Media.popLayer();
+      if (a === 'a' || a === 'v') { Media.popLayer(); return Calls.start(c.other, c.name, a === 'a' ? 'audio' : 'video'); }
+      if (a === 's') { Media.popLayer(); const s = act('search'); return s && setTimeout(() => s.run(c), 250); }
+      if (a === 'ttl') { const t = act('ttl'); return t && t.run(c); }
+      if (a === 'mute' || a === 'fav' || a === 'lock') { W.toggleFlag(c.other, a); return paint(); }
+      if (a === 'clr') return W.confirmSheet('مسح كل الرسايل من عندك؟', 'مسح', () => W.clearChat(c));
+      if (a === 'blk') { const bl = act('block'); if (bl) bl.run(c); return; }
+      if (a === 'm') return sheet('<div class="ops list"><button data-o="clr" class="bad">' + svg('trash') + 'مسح محتوى الدردشة</button><button data-o="blk" class="bad">' + svg('block') + 'حظر / إلغاء الحظر</button></div>', ev => {
+        const o = ev.target.closest('[data-o]'); if (!o) return; Media.popLayer();
+        if (o.dataset.o === 'clr') W.confirmSheet('مسح كل الرسايل من عندك؟', 'مسح', () => W.clearChat(c)); else { const bl = act('block'); bl && bl.run(c); }
+      });
+    });
+    Media.pushLayer(v, () => clearInterval(iv));
+  };
+
   W.auth.onAuthStateChanged(u => { if (u) setTimeout(subscribeStatuses, 2500); else { stUn.forEach(f => f()); stUn = []; stKey = null; sts = new Map(); } });
   setInterval(() => { if (W.me()) subscribeStatuses(); }, 60000);
 })();
