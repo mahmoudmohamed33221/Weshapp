@@ -5,7 +5,7 @@ window.FIREBASE_CONFIG = {
   appId: "1:1021400254960:android:a7aee14a3c627783c0f535"
 };
 // رابط Apps Script (Web app) بعد النشر. سيبه فاضي لو مش عايز مزامنة مع الشيت.
-window.SHEET_URL = "https://script.google.com/macros/s/AKfycbwI4y1h-IklBkkhX1QVIxrZxTioIjLjchbFBOWRBu3lSUK1OhD0JoW_iQtJUteUhaMw/exec";
+window.SHEET_URL = "https://script.google.com/macros/s/AKfycbzr0GKpkkQNWXivRvEiRFyMPgxXfzSO2IwyG_p_WD-SarjQw3FNFRrpzWm0zz-xMW4Z/exec";
 
 // ===== خوادم المكالمات (WebRTC) =====
 // STUN مجاني بيشتغل على أغلب الشبكات. لو المكالمة مش بتتوصل بين شبكتين مختلفتين (داتا/واي فاي) لازم TURN.
