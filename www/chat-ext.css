@@ -331,3 +331,114 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .mr.go::before{left:-40px;width:32px;height:32px;margin-top:-16px;top:50%;transform:none;border-radius:50%;background:var(--grad);color:var(--on);display:grid;place-items:center;font-size:18px}
 .mr.hl .bb{animation:wsHl2 1.4s ease-out}
 @keyframes wsHl2{0%,40%{filter:brightness(1.7)}100%{filter:none}}
+
+/* =====================================================================
+   v2 — إصلاحات + مميزات جديدة
+   ===================================================================== */
+
+/* ---------- 1) الريأكشن: ظاهر بألوانه دايماً (حتى على بالونة الريكورد) ---------- */
+.bb.aud.hasau{overflow:visible}
+.rxs,.rxs span,.rxr button,#emoji button,.rxg button{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Twemoji Mozilla","Samsung Color Emoji",system-ui,sans-serif;font-variant-emoji:emoji}
+.rxs{z-index:3;background:#1d333b;border:1px solid #ffffff30;color:#fff;-webkit-text-fill-color:#fff;box-shadow:0 2px 6px #0007;cursor:pointer;pointer-events:auto;line-height:1.35;font-size:14px;padding:1px 8px}
+.rxs span{-webkit-text-fill-color:initial;color:#fff}
+.me .rxs{inset-inline-end:auto;inset-inline-start:8px}
+.mr.hasrx{margin-bottom:24px}
+.rxg{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-height:34vh;overflow:auto;padding:6px 0}
+.rxg button{background:none;font-size:26px;padding:4px 0;border-radius:10px}
+.rxr button.more{font-size:22px;color:var(--mut);font-family:system-ui}
+.rxl{list-style:none;padding:0}
+.rxl li{display:flex;align-items:center;gap:12px;padding:10px 6px;font-size:16px}
+.rxl li b{flex:1;font-weight:500}
+.rxl li span{font-size:26px}
+.rxl li small{color:var(--mut);font-size:12px}
+
+/* ---------- 2) الوقت + علامة الصح: نفس مكان ونفس شكل بالونة الريكورد في كل الرسايل ---------- */
+.mr .mt,.bb.aud .ar .mt{font-size:11px;gap:3px;opacity:1;color:#ffffffbf;line-height:1}
+.th .mt,.th .bb.aud .ar .mt{color:var(--mut)}
+.mr .mt .tkw{width:17px;height:12px}
+.mr .mt{position:absolute;bottom:5px;left:10px;right:auto;flex-direction:row-reverse;direction:ltr}
+.bb.ltr .mt{left:auto;right:10px}
+.bb:not(.aud):not(.img){padding-bottom:12px}
+.tx::after,.me .tx::after{width:66px}
+.th .tx::after{width:50px}
+.bb.ltr .tx::after,.me .bb.ltr .tx::after{width:66px}
+.bb.img:not(.hascap) .mt{bottom:8px;left:9px;color:#fff;opacity:1}
+.bb.img.hascap .mt{bottom:4px;left:9px;opacity:1}
+.bb.aud .ar{bottom:0;padding:0}
+.bb.aud .ar .mt{position:static}
+
+/* ---------- 3) علامات الصح في قائمة المحادثات: نفس شكل الفقاعة (مش معبّية) ---------- */
+.pv .tkw{display:inline-flex;align-items:center;width:18px;height:13px;flex:none;margin-inline-end:2px}
+.pv svg.tk,.pv .tkw svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.9;vertical-align:baseline}
+.pv .tk.read,.pv svg.tk.read{stroke:var(--blue)}
+.pv .tk.fail,.pv svg.tk.fail{stroke:#ef4444}
+.pv .dr{font-style:normal;color:#ff7a5c;font-size:14px;margin-inline-end:4px;flex:none}
+.pv>span:last-child{flex:1;min-width:0}
+
+/* ---------- 4) تحديد المحادثات (ضغطة مطوّلة) زي واتساب ---------- */
+.ch{position:relative;transition:background .15s}
+.ch.sel{background:#1fe6a01f}
+.avs{position:relative;flex:none;width:56px;height:56px}
+.avs .ck{position:absolute;bottom:-2px;inset-inline-end:-2px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#04211b;border:2px solid var(--bg);display:none;place-items:center;box-sizing:content-box}
+.avs .ck svg{width:15px;height:15px}
+.ch.sel .avs .ck{display:grid}
+.ri{display:inline-flex;color:var(--mut);flex:none}
+.ri svg{width:16px;height:16px}
+.bg.dot{min-width:12px;width:12px;height:12px;padding:0}
+.ch.mu .bg{background:#3a4a50;color:#fff}
+.ch.mu.un .tm{color:var(--mut)}
+#selbar{display:flex;align-items:center;padding:14px 8px 8px 8px;min-height:76px;gap:2px;background:transparent}
+#selbar[hidden]{display:none!important}
+#selbar .ib{width:48px;height:48px}
+#selbar .ib svg{width:26px;height:26px}
+#selbar b{flex:1;font-size:22px;font-weight:600;padding:0 8px}
+#sx svg,#vback svg{transform:scaleX(-1)}
+#vback{margin-inline-end:2px}
+#vback[hidden]{display:none!important}
+.fchips{display:flex;gap:8px;padding:0 16px 8px;overflow-x:auto;flex:none;scrollbar-width:none}
+.fchips::-webkit-scrollbar{display:none}
+.fchips[hidden]{display:none!important}
+.fchips button{background:#1a2c34;color:var(--tx);font-weight:500;font-size:14px;padding:7px 15px;border-radius:18px;white-space:nowrap;flex:none}
+.fchips button.on{background:var(--pill);color:#d9fdd3;box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ch.sp{padding-top:9px;padding-bottom:9px}
+.ch.sp .avs{width:56px;height:56px}
+.ch.sp .sico{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;color:var(--acc);background:#14252c}
+.ch.sp .sico svg{width:24px;height:24px}
+.ch.sp .nm{font-size:16px}
+.ch.sp .bg{background:none;color:var(--acc);padding:0}
+
+/* ---------- 5) صفحة بيانات الشخص (زي واتساب) ---------- */
+.cinfo{background:var(--bg);z-index:55;display:flex;flex-direction:column;overflow-y:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+.cinfo .ct{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 8px 0;position:sticky;top:0;z-index:2;background:linear-gradient(var(--bg) 60%,transparent)}
+.cinfo .ct .ib{width:48px;height:48px;color:var(--tx)}
+.cinfo .ct .ib svg{width:26px;height:26px}
+.cinfo .cx svg{transform:scaleX(-1)}
+.cinfo .hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 20px 14px;text-align:center}
+.cinfo .hero .av{width:150px;height:150px;font-size:64px;box-shadow:0 0 0 4px #1fe6a022}
+.cinfo .hero h2{font-size:28px;font-weight:700;margin-top:10px;overflow-wrap:anywhere}
+.cinfo .hero .ph{color:var(--mut);font-size:17px;direction:ltr}
+.cinfo .hero .ps{color:var(--mut);font-size:14px;min-height:18px}
+.cinfo .hero .ps.on{color:var(--acc)}
+.cinfo .acts{display:flex;gap:10px;justify-content:center;padding:4px 16px 14px}
+.cinfo .acts button{flex:1;max-width:120px;background:var(--card);color:var(--acc);border:1px solid #ffffff10;border-radius:18px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.cinfo .acts svg{width:24px;height:24px}
+.cinfo .card2{background:var(--card);border:1px solid #ffffff0d;border-radius:20px;margin:0 14px 12px;padding:4px 16px;display:flex;flex-direction:column}
+.cinfo .mh{display:flex;justify-content:space-between;align-items:center;padding:14px 0 10px;color:var(--mut);font-size:15px}
+.cinfo .mh b{color:var(--tx);font-weight:600}
+.cinfo .strip{display:flex;gap:6px;overflow-x:auto;padding:0 0 14px;direction:rtl}
+.cinfo .strip .tb{width:84px;height:84px;border-radius:12px;background:#ffffff10;flex:none;overflow:hidden;position:relative}
+.cinfo .strip .tb img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cinfo .strip .none{color:var(--mut);font-size:14px;padding:6px 0 16px}
+.cinfo .row2{display:flex;align-items:center;gap:14px;padding:15px 0;cursor:pointer;background:none;color:var(--tx);width:100%;border-radius:0;text-align:right;font-weight:400;font-size:17px}
+.cinfo .row2+.row2{border-top:1px solid var(--line)}
+.cinfo .row2 svg{width:24px;height:24px;color:var(--mut);flex:none}
+.cinfo .row2 .rt{flex:1;display:flex;flex-direction:column;gap:2px}
+.cinfo .row2 .rt small{color:var(--mut);font-size:13px}
+.cinfo .row2.bad,.cinfo .row2.bad svg{color:#ff8a8a}
+.cinfo .sw{width:46px;height:26px;border-radius:13px;background:#3a4a50;position:relative;flex:none;transition:background .15s}
+.cinfo .sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.cinfo .sw.on{background:var(--acc)}
+.cinfo .sw.on::after{transform:translateX(-20px)}
+
+/* طبقات: القوائم السفلية فوق صفحة البيانات، وعارض الصور فوق الكل، وقفل الـPIN فوق كل حاجة */
+.sheet{z-index:80}.view{z-index:90}.alock{z-index:120}
