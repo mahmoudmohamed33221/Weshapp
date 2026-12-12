@@ -58,6 +58,15 @@ function doPost(e) {
       res.pushed = pushed;
       return json_(res);
     }
+    if (body.action === 'ice') {
+      // خوادم TURN من Metered (المفتاح محفوظ في Script properties مش في التطبيق): METERED_APP و METERED_KEY
+      uidFromToken_(tok);
+      return json_({ ok: true, iceServers: iceServers_() });
+    }
+    if (body.action === 'call') {
+      // إشعار مكالمة (بدون قفل عشان يوصل بسرعة)
+      return json_({ ok: true, pushed: sendCallPush_(tok, String(body.callId), String(body.event || 'ring')) });
+    }
     lock.waitLock(20000); locked = true;
     if (body.action === 'register') return json_(registerUser_(tok, body.pwHash));
     throw new Error('unknown action');
@@ -138,6 +147,14 @@ function userTab_(ss, u) {
 
 /* ---------- الرسايل ---------- */
 
+function msgLabel_(msg) {
+  if (msg.deleted) return 'تم حذف هذه الرسالة';
+  if (msg.kind === 'image') return '📷 ' + (msg.text || 'صورة');
+  if (msg.kind === 'audio') return '🎤 رسالة صوتية';
+  if (msg.kind === 'call') return '📞 مكالمة';
+  return String(msg.text || '');
+}
+
 function logMessage_(tok, chatId, msgId) {
   const uid = uidFromToken_(tok);
   registerUser_(tok);                                        // نضمن إن ورقة المرسل موجودة
@@ -148,7 +165,7 @@ function logMessage_(tok, chatId, msgId) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const idx = indexSheet_(ss);
   const me = userInfo_(idx, uid), peer = userInfo_(idx, other);
-  const text = String(msg.text || '').slice(0, 5000);
+  const text = msgLabel_(msg).slice(0, 5000);
   const when = msg.at ? new Date(msg.at) : new Date();
   let written = 0;
   if (me) written += appendMsg_(ss, me.tab, [when, 'مُرسَلة', peer ? peer.handle : '?', peer ? peer.name : (chat.names || {})[other] || '', text, msgId]);
@@ -219,7 +236,7 @@ function sendPush_(tok, chatId, msgId) {
   const peer = getDoc_('users/' + other, at);                // بصلاحية السيرفر عشان نقرا توكنات الطرف التاني
   const tokens = (peer && peer.fcmTokens) || [];
   const title = (chat.names || {})[uid] || 'Weshapp';
-  const body = String(msg.text || '').slice(0, 120);
+  const body = msgLabel_(msg).slice(0, 120);
   let sent = 0;
   tokens.forEach(function (t) {
     const r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/messages:send', {
@@ -236,6 +253,60 @@ function sendPush_(tok, chatId, msgId) {
     if (code === 200) sent++;
     else if (code === 404 || /UNREGISTERED/.test(r.getContentText())) removeToken_(at, other, t);   // توكن ميت
     else console.error('fcm ' + code + ' ' + r.getContentText().slice(0, 200));
+  });
+  return sent;
+}
+
+function iceServers_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('ice_v1');
+  if (hit) return JSON.parse(hit);
+  const p = PropertiesService.getScriptProperties(), app = p.getProperty('METERED_APP'), key = p.getProperty('METERED_KEY');
+  if (!app || !key) return [];
+  const r = UrlFetchApp.fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return [];
+  const list = JSON.parse(r.getContentText());
+  cache.put('ice_v1', JSON.stringify(list), 3000);
+  return list;
+}
+
+/** إشعار مكالمة واردة (event=ring) أو فائتة (event=missed). لازم يكون المتصل هو صاحب التوكن. */
+function sendCallPush_(tok, callId, event) {
+  const uid = uidFromToken_(tok);
+  const call = getDoc_('calls/' + callId, tok);               // القواعد بتسمح للطرفين بس
+  if (!call || call.caller !== uid) throw new Error('not your call');
+  const cache = CacheService.getScriptCache(), ck = 'call_' + callId + '_' + event;
+  if (cache.get(ck)) return 0;
+  cache.put(ck, '1', 300);
+  const sa = saConfig_();
+  if (!sa) throw new Error('FCM_SA missing');
+  const at = accessToken_(sa);
+  const peer = getDoc_('users/' + call.callee, at);
+  const tokens = (peer && peer.fcmTokens) || [];
+  const ring = event !== 'missed', video = call.kind === 'video';
+  const title = ring ? (call.callerName || 'Weshapp') : 'مكالمة فائتة';
+  const body = ring ? (video ? '📹 مكالمة فيديو واردة' : '📞 مكالمة صوتية واردة') : ('من ' + (call.callerName || ''));
+  let sent = 0;
+  function post(payload, t) {
+    return UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/messages:send', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + at }, payload: JSON.stringify({ message: Object.assign({ token: t }, payload) }),
+    });
+  }
+  tokens.forEach(function (t) {
+    let r;
+    if (ring) {
+      // رسالة data فقط: خدمة الأندرويد (WsMessagingService) بتعرض شاشة مكالمة كاملة + رنين متكرر حتى لو التطبيق مقفول
+      r = post({ data: { type: 'call', ring: '1', callId: callId, peer: uid, name: call.callerName || 'Weshapp', kind: String(call.kind || 'audio'), t: title, b: body },
+        android: { priority: 'HIGH', ttl: '30s' } }, t);
+    } else {
+      post({ data: { type: 'callend', callId: callId }, android: { priority: 'HIGH', ttl: '60s' } }, t);       // يوقف الرنين
+      r = post({ notification: { title: title, body: body }, data: { type: 'msg', peer: uid, name: call.callerName || '' },
+        android: { priority: 'HIGH', notification: { channel_id: 'messages', sound: 'default' } } }, t);
+    }
+    const code = r.getResponseCode();
+    if (code === 200) sent++;
+    else if (code === 404 || /UNREGISTERED/.test(r.getContentText())) removeToken_(at, call.callee, t);
+    else console.error('fcm call ' + code + ' ' + r.getContentText().slice(0, 200));
   });
   return sent;
 }
@@ -338,6 +409,7 @@ function val_(v) {
   if ('stringValue' in v) return v.stringValue;
   if ('timestampValue' in v) return v.timestampValue;
   if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
   if ('booleanValue' in v) return v.booleanValue;
   if ('mapValue' in v) return fields_(v.mapValue.fields || {});
   if ('arrayValue' in v) return (v.arrayValue.values || []).map(val_);
