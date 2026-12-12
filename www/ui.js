@@ -1,0 +1,188 @@
+// ===== واجهة المحادثات (شكل واتساب) — دوال بتبني الـDOM بس، من غير Firebase =====
+const ICONS = {
+  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z',
+  dots: 'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+  call: 'M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z',
+  video: 'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z',
+  emoji: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z',
+  kbd: 'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z',
+  clip: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6z',
+  camera: 'M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8.2a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z',
+  mic: 'M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72z',
+  send: 'M2.01 21 23 12 2.01 3 2 10l15 2-15 2z',
+  down: 'M18 6.41 16.59 5 12 9.58 7.41 5 6 6.41l6 6zM18 13l-1.41-1.41L12 16.17l-4.59-4.58L6 13l6 6z',
+  chat: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16zM6 12h12v2H6zm0-3h12v2H6zm0-3h12v2H6z',
+  status: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99z',
+  gear: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
+  newchat: 'M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4zM17 11h-4v4h-2v-4H7V9h4V5h2v4h4z',
+  pen: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z',
+  person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+  close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z',
+  play: 'M8 5v14l11-7z',
+  pause: 'M6 19h4V5H6zm8-14v14h4V5z',
+  reply: 'M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z',
+  image: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5z',
+  micoff: 'M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73z',
+  videooff: 'M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18zM3.27 2 2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.2 0 .39-.06.55-.16L19.73 21 21 19.73z',
+  endcall: 'M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z',
+  flip: 'M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5H5l2.5-2.5L10 12H8c0 2.21 1.79 4 4 4s4-1.79 4-4h2c0 2.76-2.24 5-5 5z',
+  block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.9 7.9 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.9 7.9 0 0 1 20 12c0 4.42-3.58 8-8 8z',
+  missed: 'M19.59 7 12 14.59 6.41 9H11V7H3v8h2v-4.59l7 7 9-9z',
+};
+const svg = (n, c) => `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+const paintIcons = (root = document) => root.querySelectorAll('[data-i]:not([data-p])').forEach(e => { e.innerHTML = svg(e.dataset.i); e.dataset.p = 1; });
+
+// علامات الإرسال: p = ساعة (لسه بيتبعت)، f = فشل، 1 = ✓، 2 = ✓✓ وصلت، r = ✓✓ زرقا (اتقرت)
+const tick = s => s === 'p' ? '<svg class="tk pn" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.8"/><path d="M6 3.4V6l1.8 1.1"/></svg>'
+  : s === 'f' ? '<svg class="tk fl" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.8"/><path d="M6 3.4v3.2M6 8.4h.01"/></svg>'
+  : s === '1' ? '<svg class="tk" viewBox="0 0 18 12"><path d="M1.5 6.4l3.4 3.4L12 1.8"/></svg>'
+  : `<svg class="tk${s === 'r' ? ' rd' : ''}" viewBox="0 0 18 12"><path d="M1.2 6.4l3.4 3.4L11.7 1.8M6.3 8.2l1.6 1.6L16.8 1.8"/></svg>`;
+
+// صورة بالحرف الأول بلون ثابت لكل اسم
+const AVG = [['#12b8f0','#1fe6a0'],['#8b7bff','#12b8f0'],['#ff7eb3','#ffb86b'],['#ffd166','#1fe6a0'],['#ff8a65','#ffc371'],['#4dd0e1','#7c8cff']];
+const avatar = (name, cls = '') => {
+  const n = String(name || '').trim(), h = Array.from(n).reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7), g = AVG[h % AVG.length];
+  const d = el('div', 'av lt ' + cls); d.style.setProperty('--g', `linear-gradient(135deg,${g[0]},${g[1]})`); d.textContent = Array.from(n)[0] || '?';
+  return d;
+};
+// ---------- تواريخ وأوقات بالعربي ----------
+const nf = new Intl.NumberFormat('ar-EG', { useGrouping: false }), num = n => nf.format(n);
+const clockOf = d => d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+const dayDiff = (d, now = new Date()) => Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+const weekday = d => d.toLocaleDateString('ar-EG', { weekday: 'long' });
+const listTime = (d, now) => { const n = dayDiff(d, now); return n <= 0 ? clockOf(d) : n === 1 ? 'أمس' : n < 7 ? weekday(d) : `${num(d.getFullYear())}/${num(d.getMonth() + 1)}/${num(d.getDate())}`; };
+const dayLabel = (d, now) => { const n = dayDiff(d, now); return n <= 0 ? 'اليوم' : n === 1 ? 'أمس' : n < 7 ? weekday(d) : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const lastSeenText = ms => {
+  const d = new Date(ms), n = dayDiff(d);
+  return n <= 0 ? 'آخر ظهور اليوم ' + clockOf(d) : n === 1 ? 'آخر ظهور أمس ' + clockOf(d) : 'آخر ظهور ' + d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+};
+const dur = s => { s = Math.max(0, Math.round(s || 0)); return num(Math.floor(s / 60)) + ':' + (s % 60 < 10 ? '٠' : '') + num(s % 60); };
+
+// ---------- نص الرسالة ----------
+const EMO_ONLY = /^(?:\p{Extended_Pictographic}[️\u{1F3FB}-\u{1F3FF}]?(?:‍\p{Extended_Pictographic}️?)*\s*){1,3}$/u;
+const RTL_CH = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const isLtr = t => { const m = t.match(/\p{L}/u); return !!m && !RTL_CH.test(m[0]); };
+// الروابط: بنعرضها كنص مميز بس، والفتح بيتم من app.js عن طريق data-u (مفيش href علشان مفيش قائمة نسخ الرابط)
+const linkify = t => {
+  const f = document.createDocumentFragment();
+  t.split(/(https?:\/\/[^\s]+|www\.[^\s]+)/g).forEach((p, i) => {
+    if (i % 2) { const a = document.createElement('a'); a.textContent = p; a.dataset.u = /^www\./.test(p) ? 'https://' + p : p; f.append(a); }
+    else if (p) f.append(p);
+  });
+  return f;
+};
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ملخص قصير للرسالة (للرد وقائمة المحادثات)
+const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === 'image' ? '📷 ' + (m.text ? String(m.text).slice(0, 50) : 'صورة') : m.kind === 'audio' ? '🎤 رسالة صوتية' + (m.dur ? ' (' + dur(m.dur) + ')' : '') : m.kind === 'call' ? '📞 مكالمة' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 80);
+
+// شكل الموجة الصوتية
+const bars = (pk, n) => { let o = ''; const a = pk && pk.length ? pk : null; for (let i = 0; i < n; i++) { const v = a ? a[Math.min(a.length - 1, Math.floor(i * a.length / n))] : 30 + ((i * 37) % 50); o += `<i style="height:${Math.max(12, Math.min(100, v))}%"></i>`; } return o; };
+
+// بصمة الرسالة: لو اتغيرت بنعيد بناء الفقاعة، لو لأ بنسيب نفس العنصر (عشان الصور والصوت ميتحملوش من الأول)
+const sigOf = m => [m.kind, m.deleted ? 1 : 0, m.text, m.local ? 'L' : m.fid || '', JSON.stringify(m.react || {}), m.rp ? m.rp.id + m.rp.t : '', m.cs || '', m.once ? 1 : 0, JSON.stringify(m.opened || {}), m.edited ? 1 : 0, m.fwd ? 1 : 0].join('|');
+
+function metaHtml(m, mine, state) { return `<span class="mt">${m.edited ? '<em>معدّلة</em>' : ''}<time>${clockOf(m.at)}</time>${mine ? `<span class="tkw">${tick(state)}</span>` : ''}</span>`; }
+
+function buildBubble(m, o) {
+  const mine = m.from === o.me, row = el('div', 'mr ' + (mine ? 'me' : 'th'));
+  row.dataset.k = m.key;
+  if (m.kind === 'call') {
+    const missed = m.cs === 'missed' || m.cs === 'busy', declined = m.cs === 'declined';
+    const what = m.text === 'video' ? 'فيديو' : 'صوتية';
+    const t = missed ? (mine ? 'مكالمة ' + what + ' — لم يتم الرد' : 'مكالمة ' + what + ' فائتة') : declined ? (mine ? 'مكالمة ' + what + ' — تم الرفض' : 'رفضت مكالمة ' + what) : 'مكالمة ' + what + (m.dur ? ' • ' + dur(m.dur) : '');
+    row.className = 'mr cl';
+    row.innerHTML = `<span class="${missed || declined ? 'bad' : ''}">${svg(missed ? 'missed' : m.text === 'video' ? 'video' : 'call')}${esc(t)} <time>${clockOf(m.at)}</time></span>`;
+    return row;
+  }
+  const b = el('div', 'bb');
+  if (m.deleted) {
+    b.classList.add('del');
+    b.innerHTML = `<span class="tx">${svg('block')} تم حذف هذه الرسالة</span>${metaHtml(m, false)}`;
+    row.append(b); return row;
+  }
+  if (m.rp) {
+    const q = el('div', 'rq'); q.dataset.rid = m.rp.id || '';
+    q.innerHTML = `<b>${esc(m.rp.f === o.me ? 'أنت' : o.peerName)}</b><span></span>`; q.lastChild.textContent = m.rp.t || '';
+    b.append(q);
+  }
+  if (m.fwd) b.insertAdjacentHTML('afterbegin', '<div class="fw">↪ معاد توجيهها</div>');
+  if (m.kind === 'image' && m.once && !mine) {
+    b.classList.add('oncebb');
+    const done = (m.opened || {})[o.me];
+    b.insertAdjacentHTML('beforeend', `<button class="once${done ? ' done' : ''}" type="button">${svg('image')}${done ? 'صورة لمرة واحدة — اتفتحت' : 'صورة لمرة واحدة — اضغط للفتح'}</button>`);
+  } else if (m.kind === 'image') {
+    const ar = Math.max(.6, Math.min(1.8, (m.w && m.h) ? m.w / m.h : 1)), w = Math.min(250, ar >= 1 ? 232 : Math.round(232 * ar + 40 * (1 - ar)));
+    b.classList.add('img'); if (m.text) b.classList.add('hascap');
+    b.insertAdjacentHTML('beforeend', `<div class="im" style="aspect-ratio:${ar.toFixed(3)};width:${w}px"><div class="sk"></div><img alt="" draggable="false"><div class="up"><i class="spin"></i></div></div>`);
+    if (m.text) { const c = el('div', 'tx cap'); c.dir = 'auto'; c.append(linkify(m.text)); b.append(c); }
+  } else if (m.kind === 'audio') {
+    b.classList.add('aud');
+    b.insertAdjacentHTML('beforeend', `<div class="au"><button class="ap" type="button" aria-label="تشغيل">${svg('play')}</button><div class="am"><div class="aw"><div class="wb"><div class="wg">${bars(m.pk, 40)}</div><div class="wc">${bars(m.pk, 40)}</div><b class="wd"></b></div></div><span class="ad">${dur(m.dur)}</span></div><button class="as" type="button" aria-label="السرعة">١×</button></div>`);
+  } else {
+    const tx = el('span', 'tx'); tx.dir = 'auto'; tx.append(linkify(m.text));
+    if (isLtr(m.text)) b.classList.add('ltr');
+    if (EMO_ONLY.test(m.text)) b.classList.add('emo');
+    b.append(tx);
+  }
+  b.insertAdjacentHTML('beforeend', metaHtml(m, mine, 'p'));
+  row.append(b);
+  const rx = Object.values(m.react || {});
+  if (rx.length) {
+    const cnt = {}; rx.forEach(e => cnt[e] = (cnt[e] || 0) + 1);
+    const r = el('div', 'rxs'); r.innerHTML = Object.keys(cnt).map(e => `<span>${esc(e)}${cnt[e] > 1 ? ' ' + num(cnt[e]) : ''}</span>`).join('');
+    b.append(r); row.classList.add('hasrx');
+  }
+  return row;
+}
+
+/* msgs: [{key,id,cli,text,kind,from,at:Date,pending,fail,deleted,react,rp,fid,local,...}]
+ * o: {me, peerName, peerRead, delivered, unreadN, hook(m,row), cache: Map}
+ * بنرجّع fragment، والعناصر القديمة بتتنقل زي ما هي (بدون إعادة بناء) */
+function buildMessages(msgs, o) {
+  const f = document.createDocumentFragment(), cache = o.cache;
+  let firstUn = -1;
+  if (o.unreadN) { let n = o.unreadN, i = msgs.length; while (i-- > 0) if (msgs[i].from !== o.me && --n === 0) { firstUn = i; break; } }
+  const live = new Set();
+  let prev = null;
+  msgs.forEach((m, i) => {
+    const newDay = !prev || dayDiff(m.at, prev.at) !== 0;
+    if (newDay) f.append(el('div', 'dp', `<span>${dayLabel(m.at)}</span>`));
+    const un = i === firstUn;
+    if (un) f.append(el('div', 'ud', o.unreadN === 1 ? 'رسالة غير مقروءة' : o.unreadN === 2 ? 'رسالتين غير مقروءتين' : `${num(o.unreadN)} ${o.unreadN < 11 ? 'رسائل' : 'رسالة'} غير مقروءة`));
+    const mine = m.from === o.me, sig = sigOf(m);
+    let ent = cache.get(m.key);
+    if (!ent || ent.sig !== sig) {
+      const row = buildBubble(m, o);
+      ent = { row, sig, st: '' }; cache.set(m.key, ent);
+      if (o.hook && m.kind !== 'call' && !m.deleted) o.hook(m, row);
+    }
+    live.add(m.key);
+    const row = ent.row;
+    row.classList.toggle('g', newDay || un || !prev || prev.from !== m.from || prev.kind === 'call');
+    if (mine && m.kind !== 'call' && !m.deleted) {
+      const st = m.fail ? 'f' : m.pending ? 'p' : o.peerRead >= m.at.getTime() ? 'r' : o.delivered >= m.at.getTime() ? '2' : '1';
+      if (ent.st !== st) { ent.st = st; const w = row.querySelector('.tkw'); if (w) w.innerHTML = tick(st); row.classList.toggle('failed', st === 'f'); const up = row.querySelector('.up'); if (up) up.classList.toggle('on', !!m.pending && !m.fail && !!m.local); }
+    }
+    f.append(row);
+    prev = m;
+  });
+  if (cache.size > live.size + 40) cache.forEach((_, k) => { if (!live.has(k)) cache.delete(k); });
+  return f;
+}
+
+// صف في قائمة المحادثات: {name, last, mine, status, at: Date|null, unread}
+function buildChatRow(c) {
+  const li = el('li', 'ch' + (c.unread ? ' un' : ''));
+  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${c.mine && c.last ? tick(c.status) : ''}<span></span></span>${c.unread ? `<b class="bg">${c.unread > 99 ? '+' + num(99) : num(c.unread)}</b>` : ''}</div></div>`;
+  li.querySelector('.avh').replaceWith(avatar(c.name));
+  li.querySelector('.nm').textContent = c.name;
+  li.querySelector('.tm').textContent = c.at ? listTime(c.at) : '';
+  const pv = li.querySelector('.pv > span'); pv.textContent = c.last || 'ابدأ الكلام'; pv.dir = 'auto';
+  return li;
+}
+
+if (typeof module !== 'undefined') module.exports = { listTime, dayLabel, isLtr, snip, dur };
