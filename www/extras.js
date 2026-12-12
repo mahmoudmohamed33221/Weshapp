@@ -82,7 +82,7 @@
   //  الحالات (Stories) — بتختفي بعد 24 ساعة
   // =====================================================================
   const SLIFE = 24 * 3600 * 1000, BGS = ['#0f7fb0', '#0a7560', '#7b3fe4', '#c2185b', '#ef6c00', '#37474f'];
-  let sts = new Map(), stUn = [], stKey = '';
+  let sts = new Map(), stUn = [], stKey = null;   // null = لسه مشتركناش (مهم: حتى لو مفيش محادثات لازم نشوف حالاتنا)
   const pane = $('p-status');
   const stRing = (items, viewed) => `ring${viewed ? ' seen' : ''}`;
 
@@ -92,17 +92,19 @@
     if (key === stKey) return; stKey = key; stUn.forEach(u => u()); stUn = []; sts = new Map();
     const groups = [[me.uid]]; for (let i = 0; i < peers.length; i += 10) groups.push(peers.slice(i, i + 10));
     groups.forEach((g, gi) => {
-      stUn.push(db.collection('statuses').where('uid', 'in', g).onSnapshot(s => {
-        s.docChanges().forEach(ch => { if (ch.type === 'removed') sts.delete(ch.doc.id); else sts.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() }); });
+      stUn.push(db.collection('statuses').where('uid', 'in', g).onSnapshot({ includeMetadataChanges: true }, s => {
+        s.docChanges().forEach(ch => { if (ch.type === 'removed') sts.delete(ch.doc.id); else sts.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data({ serverTimestamps: 'estimate' }) }); });
         cleanOwn(); renderStatus();
-      }, () => {}));
+      }, e => { if (e && e.code === 'permission-denied') W.toast('الحالات: انشر Rules الجديدة في Firebase'); }));
     });
   }
   function cleanOwn() {
     const me = W.me(); sts.forEach((s, id) => { if (s.exp < now() && s.uid === me.uid) { db.doc('statuses/' + id).delete().catch(() => {}); if (s.fid) W.MS.del('statuses/' + id, s.fid); sts.delete(id); } });
   }
-  const alive = () => [...sts.values()].filter(s => s.exp > now() && s.at).sort((a, b) => (a.at.toMillis ? a.at.toMillis() : 0) - (b.at.toMillis ? b.at.toMillis() : 0));
-  const tmo = s => s.at && s.at.toMillis ? s.at.toMillis() : now();
+  // حالة لسه متبعتتش للسيرفر (at لسه فاضي) بتظهر برضه بوقت الجهاز، فمتختفيش لحظة النشر
+  const tmo = s => s.at && s.at.toMillis ? s.at.toMillis() : (s.cat || now());
+  const alive = () => [...sts.values()].filter(s => s.exp > now()).sort((a, b) => tmo(a) - tmo(b));
+  const stErr = e => { const c = e && (e.code || e.message) || ''; return c === 'permission-denied' ? 'الحالة اترفضت: انشر Rules الجديدة (firestore.rules) في Firebase' : c === 'app/timeout' ? 'النت بطيء، الحالة لسه بتترفع' : c === 'app/too-big' ? 'الصورة كبيرة' : 'تعذّر نشر الحالة: ' + c; };
 
   function renderStatus() {
     const me = W.me(); if (!me) return;
@@ -132,20 +134,21 @@
   }
   function pick(cam) {
     const i = E('input'); i.type = 'file'; i.accept = 'image/*'; if (cam) i.capture = 'environment'; i.hidden = true; document.body.append(i);
-    i.onchange = async () => { const f = i.files[0]; i.remove(); if (!f) return; W.toast('جاري رفع الحالة…'); try { const r = await Media.compress(f); await postStatus({ kind: 'image', w: r.w, h: r.h }, r.blob); } catch (e) { W.fail(e); } };
+    i.onchange = async () => { const f = i.files[0]; i.remove(); if (!f) return; W.toast('جاري رفع الحالة…'); try { const r = await Media.compress(f); await postStatus({ kind: 'image', w: r.w, h: r.h }, r.blob); } catch (e) { W.toast(stErr(e)); } };
     i.click();
   }
   async function postStatus(data, blob) {
-    const me = W.me(), ref = db.collection('statuses').doc(), doc = { uid: me.uid, name: W.prof().name, at: W.now(), exp: now() + SLIFE, viewers: {}, ...data };
+    const me = W.me(), ref = db.collection('statuses').doc(), doc = { uid: me.uid, name: W.prof().name, at: W.now(), cat: now(), exp: now() + SLIFE, viewers: {}, ...data };
     if (blob) { doc.fid = Media.fid(); await W.MS.put('statuses/' + ref.id, me.uid, doc.fid, blob); }
-    await ref.set(doc); W.toast('اتنشرت الحالة ✓');
+    await Promise.race([ref.set(doc), new Promise((_, no) => setTimeout(() => no({ code: 'app/timeout' }), 25000))]);
+    W.toast('اتنشرت الحالة ✓'); subscribeStatuses(); renderStatus();
   }
   function textComposer() {
     let bg = 0; const v = E('div', 'wlay stc', `<button class="vc" data-a="x">${svg('close')}</button><button class="vc cl" data-a="c">🎨</button><textarea maxlength="300" placeholder="اكتب حالتك…"></textarea><button class="sendb go" data-a="s">${svg('send')}</button>`);
     const paint = () => { v.style.background = BGS[bg]; }; paint();
     v.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return;
       if (a.dataset.a === 'x') Media.popLayer(); else if (a.dataset.a === 'c') { bg = (bg + 1) % BGS.length; paint(); }
-      else { const t = v.querySelector('textarea').value.trim(); if (!t) return; Media.popLayer(); postStatus({ kind: 'text', text: t, bg: BGS[bg] }).catch(W.fail); } });
+      else { const t = v.querySelector('textarea').value.trim(); if (!t) return; Media.popLayer(); postStatus({ kind: 'text', text: t, bg: BGS[bg] }).catch(e => W.toast(stErr(e))); } });
     Media.pushLayer(v); setTimeout(() => v.querySelector('textarea').focus(), 300);
   }
   function viewer(items, name, own) {
@@ -242,6 +245,6 @@
   lock();                                                       // أول ما التطبيق يفتح
   document.addEventListener('visibilitychange', () => { if (document.hidden) awayAt = now(); else if (awayAt && now() - awayAt > 20000) lock(); });
 
-  W.auth.onAuthStateChanged(u => { if (u) setTimeout(subscribeStatuses, 2500); else { stUn.forEach(f => f()); stUn = []; stKey = ''; } });
+  W.auth.onAuthStateChanged(u => { if (u) setTimeout(subscribeStatuses, 2500); else { stUn.forEach(f => f()); stUn = []; stKey = null; sts = new Map(); } });
   setInterval(() => { if (W.me()) subscribeStatuses(); }, 60000);
 })();
