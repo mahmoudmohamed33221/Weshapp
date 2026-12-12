@@ -43,8 +43,8 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .rq span{display:block;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
 .mr.hl .bb{animation:wsHl 1.4s}
 @keyframes wsHl{0%,55%{box-shadow:0 0 0 3px var(--acc)}}
-.rxs{position:absolute;bottom:-14px;inset-inline-end:8px;display:flex;gap:4px;padding:1px 7px;background:var(--in);border:1px solid #ffffff1c;border-radius:12px;font-size:13px;z-index:1;color:var(--tx)}
-.mr.hasrx{margin-bottom:15px}
+.rxs{position:absolute;bottom:-19px;inset-inline-end:8px;display:flex;gap:4px;padding:1px 7px;background:var(--in);border:1px solid #ffffff1c;border-radius:12px;font-size:13px;z-index:1;color:var(--tx)}
+.mr.hasrx{margin-bottom:22px}
 .bb.del{opacity:.72}
 .bb.del .tx{font-style:italic;display:inline-flex;gap:6px;align-items:center}
 .bb.del .tx svg{width:15px;height:15px}
@@ -125,7 +125,8 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .prev .pm{flex:1;min-height:0;display:grid;place-items:center;padding:10px}
 .prev .pm img{max-width:100%;max-height:100%;border-radius:12px;object-fit:contain}
 .prev .pt{display:flex;gap:8px;padding:8px 12px;overflow-x:auto}
-.th{position:relative;width:56px;height:56px;border-radius:10px;overflow:hidden;flex:none;outline:2px solid transparent}
+/* مهم: الكلاس .th كان بيضرب صفوف الرسايل المستلمة (.mr.th) ويضغطها 56px — اتحصر في المعاينة بس */
+.prev .th{position:relative;width:56px;height:56px;border-radius:10px;overflow:hidden;flex:none;outline:2px solid transparent}
 .prev .th.on{outline-color:var(--acc)}
 .prev .th img{width:100%;height:100%;object-fit:cover}
 .prev .th button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#000a;padding:0;color:#fff;display:grid;place-items:center}
@@ -216,3 +217,14 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .alock .fg{background:none;color:var(--mut);margin-top:10px;font-weight:500}
 .alock.shake{animation:wsShake .35s}
 @keyframes wsShake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+
+/* ---------- قائمة منبثقة صغيرة (⋮) زي واتساب ---------- */
+.wlay.popl{background:transparent}
+.pmenu{position:absolute;min-width:210px;max-width:78vw;padding:8px 0;background:#16262d;border:1px solid #ffffff14;border-radius:16px;box-shadow:0 10px 34px #000d;transform:scale(.82);opacity:0;transition:transform .16s cubic-bezier(.2,.9,.3,1.1),opacity .14s}
+.pmenu.L{transform-origin:top left}.pmenu.R{transform-origin:top right}
+.wlay.on .pmenu{transform:none;opacity:1}
+.pmenu button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;background:none;color:var(--tx);text-align:right;padding:15px 22px;border-radius:0;font-weight:400;font-size:16.5px}
+.pmenu button:active{background:#ffffff12}
+.pmenu button.bad{color:#ff8a8a}
+.pmenu .pm-ar{font-size:12px;color:var(--mut)}
+.pmenu .pm-back{color:var(--acc);border-bottom:1px solid var(--line);justify-content:flex-start}
