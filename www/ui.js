@@ -34,11 +34,15 @@ const ICONS = {
 const svg = (n, c) => `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const paintIcons = (root = document) => root.querySelectorAll('[data-i]:not([data-p])').forEach(e => { e.innerHTML = svg(e.dataset.i); e.dataset.p = 1; });
 
-// علامات الإرسال: p = ساعة (لسه بيتبعت)، f = فشل، 1 = ✓، 2 = ✓✓ وصلت، r = ✓✓ زرقا (اتقرت)
-const tick = s => s === 'p' ? '<svg class="tk pn" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.8"/><path d="M6 3.4V6l1.8 1.1"/></svg>'
-  : s === 'f' ? '<svg class="tk fl" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.8"/><path d="M6 3.4v3.2M6 8.4h.01"/></svg>'
-  : s === '1' ? '<svg class="tk" viewBox="0 0 18 12"><path d="M1.5 6.4l3.4 3.4L12 1.8"/></svg>'
-  : `<svg class="tk${s === 'r' ? ' rd' : ''}" viewBox="0 0 18 12"><path d="M1.2 6.4l3.4 3.4L11.7 1.8M6.3 8.2l1.6 1.6L16.8 1.8"/></svg>`;
+// علامات الإرسال (منقولة بالظبط من صيدلية عوف): p = ساعة (لسه بيتبعت)، f = فشل، 1 = ✓، 2 = ✓✓ وصلت، r = ✓✓ زرقا (اتقرت)
+const TICKS = {
+  p: '<svg viewBox="0 0 16 16" class="tk pend"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
+  f: '<svg viewBox="0 0 16 16" class="tk fail"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4.2M8 11h.01"/></svg>',
+  1: '<svg viewBox="0 0 16 16" class="tk sent"><path d="M3.2 8.6l3 3 6.6-7"/></svg>',
+  2: '<svg viewBox="0 0 20 16" class="tk del"><path d="M1.6 8.6l3 3 6.6-7M8.4 11.2l1 .4 7.6-8"/></svg>',
+  r: '<svg viewBox="0 0 20 16" class="tk read"><path d="M1.6 8.6l3 3 6.6-7M8.4 11.2l1 .4 7.6-8"/></svg>',
+};
+const tick = s => TICKS[s] || TICKS[1];
 
 // صورة بالحرف الأول بلون ثابت لكل اسم
 const AVG = [['#12b8f0','#1fe6a0'],['#8b7bff','#12b8f0'],['#ff7eb3','#ffb86b'],['#ffd166','#1fe6a0'],['#ff8a65','#ffc371'],['#4dd0e1','#7c8cff']];
@@ -120,15 +124,19 @@ function buildBubble(m, o) {
     b.insertAdjacentHTML('beforeend', `<div class="im" style="aspect-ratio:${ar.toFixed(3)};width:${w}px"><div class="sk"></div><img alt="" draggable="false"><div class="up"><i class="spin"></i></div></div>`);
     if (m.text) { const c = el('div', 'tx cap'); c.dir = 'auto'; c.append(linkify(m.text)); b.append(c); }
   } else if (m.kind === 'audio') {
-    b.classList.add('aud');
-    b.insertAdjacentHTML('beforeend', `<div class="au"><button class="ap" type="button" aria-label="تشغيل">${svg('play')}</button><div class="am"><div class="aw"><div class="wb"><div class="wg">${bars(m.pk, 40)}</div><div class="wc">${bars(m.pk, 40)}</div><b class="wd"></b></div></div><span class="ad">${dur(m.dur)}</span></div><button class="as" type="button" aria-label="السرعة">١×</button></div>`);
+    b.classList.add('aud', 'hasau');
+    const sv = `<div class="slot"><span class="sv">${svg('person')}<i class="mb">${svg('mic')}</i></span><button class="as" type="button" aria-label="السرعة">١×</button></div>`;
+    const pl = `<button class="ap" type="button" aria-label="تشغيل">${svg('play')}</button>`;
+    const bz = bars(m.pk, 44);
+    const am = `<div class="am"><div class="aw"><div class="wb"><div class="wg">${bz}</div><div class="wc">${bz}</div><b class="wd"></b></div></div><div class="ar">${metaHtml(m, mine, 'p')}<span class="ad">${dur(m.dur)}</span></div></div>`;
+    b.insertAdjacentHTML('beforeend', `<div class="au">${mine ? am + pl + sv : sv + am + pl}</div>`);
   } else {
     const tx = el('span', 'tx'); tx.dir = 'auto'; tx.append(linkify(m.text));
     if (isLtr(m.text)) b.classList.add('ltr');
     if (EMO_ONLY.test(m.text)) b.classList.add('emo');
     b.append(tx);
   }
-  b.insertAdjacentHTML('beforeend', metaHtml(m, mine, 'p'));
+  if (m.kind !== 'audio') b.insertAdjacentHTML('beforeend', metaHtml(m, mine, 'p'));
   row.append(b);
   const rx = Object.values(m.react || {});
   if (rx.length) {
