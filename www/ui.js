@@ -29,6 +29,16 @@ const ICONS = {
   endcall: 'M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z',
   flip: 'M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5H5l2.5-2.5L10 12H8c0 2.21 1.79 4 4 4s4-1.79 4-4h2c0 2.76-2.24 5-5 5z',
   block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.9 7.9 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.9 7.9 0 0 1 20 12c0 4.42-3.58 8-8 8z',
+  pin: 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z',
+  bellOff: 'M20 18.69 7.84 6.14 5.27 3.49 4 4.76l2.8 2.8v.01c-.52.99-.8 2.16-.8 3.42v5l-2 2v1h13.73l2 2L21 19.72l-1-1.03zM12 22c1.11 0 2-.89 2-2h-4c0 1.11.89 2 2 2zm6-7.32V11c0-3.08-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68c-.15.03-.29.08-.42.12L18 14.68z',
+  bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+  archive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+  check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
+  timer: 'M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.96 8.96 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z',
+  link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
   missed: 'M19.59 7 12 14.59 6.41 9H11V7H3v8h2v-4.59l7 7 9-9z',
 };
 const svg = (n, c) => `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
@@ -58,9 +68,21 @@ const dayDiff = (d, now = new Date()) => Math.round((new Date(now.getFullYear(),
 const weekday = d => d.toLocaleDateString('ar-EG', { weekday: 'long' });
 const listTime = (d, now) => { const n = dayDiff(d, now); return n <= 0 ? clockOf(d) : n === 1 ? 'أمس' : n < 7 ? weekday(d) : `${num(d.getFullYear())}/${num(d.getMonth() + 1)}/${num(d.getDate())}`; };
 const dayLabel = (d, now) => { const n = dayDiff(d, now); return n <= 0 ? 'اليوم' : n === 1 ? 'أمس' : n < 7 ? weekday(d) : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); };
-const lastSeenText = ms => {
-  const d = new Date(ms), n = dayDiff(d);
-  return n <= 0 ? 'آخر ظهور اليوم ' + clockOf(d) : n === 1 ? 'آخر ظهور أمس ' + clockOf(d) : 'آخر ظهور ' + d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+// آخر ظهور: نسبي جوه نفس اليوم (منذ دقيقة / دقيقتين / ٣ دقائق ... / ساعة / ساعتين)، ولو اليوم اتخطى: أمس / اسم اليوم / التاريخ مع الساعة
+const agoUnit = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : num(n) + ' ' + (n <= 10 ? few : many);
+const lastSeenText = (ms, nowMs = Date.now()) => {
+  const d = new Date(ms), now = new Date(nowMs), diff = Math.max(0, nowMs - ms), n = dayDiff(d, now);
+  const at = ' الساعة ' + clockOf(d);
+  if (n <= 0) {
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return 'آخر ظهور منذ لحظات';
+    if (m < 60) return 'آخر ظهور منذ ' + agoUnit(m, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+    const h = Math.floor(m / 60);
+    return 'آخر ظهور منذ ' + agoUnit(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
+  }
+  if (n === 1) return 'آخر ظهور أمس' + at;
+  if (n < 7) return 'آخر ظهور يوم ' + weekday(d) + at;
+  return 'آخر ظهور ' + d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + at;
 };
 const dur = s => { s = Math.max(0, Math.round(s || 0)); return num(Math.floor(s / 60)) + ':' + (s % 60 < 10 ? '٠' : '') + num(s % 60); };
 
@@ -182,15 +204,20 @@ function buildMessages(msgs, o) {
   return f;
 }
 
-// صف في قائمة المحادثات: {name, last, mine, status, at: Date|null, unread}
+// صف في قائمة المحادثات: {name, last, mine, status, at, unread, pinned, muted, sel, draft, flag, fav}
 function buildChatRow(c) {
-  const li = el('li', 'ch' + (c.unread ? ' un' : ''));
-  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${c.mine && c.last ? tick(c.status) : ''}<span></span></span>${c.unread ? `<b class="bg">${c.unread > 99 ? '+' + num(99) : num(c.unread)}</b>` : ''}</div></div>`;
-  li.querySelector('.avh').replaceWith(avatar(c.name));
+  const li = el('li', 'ch' + (c.unread || c.flag ? ' un' : '') + (c.muted ? ' mu' : '') + (c.sel ? ' sel' : ''));
+  li.dataset.o = c.other || '';
+  const badge = c.unread ? `<b class="bg">${c.unread > 99 ? '+' + num(99) : num(c.unread)}</b>` : c.flag ? '<b class="bg dot"></b>' : '';
+  const icons = (c.muted ? `<i class="ri">${svg('bellOff')}</i>` : '') + (c.pinned && !c.unread ? `<i class="ri">${svg('pin')}</i>` : '');
+  const pre = c.draft ? '<em class="dr">مسودة:</em>' : c.mine && c.last ? `<span class="tkw">${tick(c.status)}</span>` : '';
+  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${pre}<span></span></span>${icons}${badge}</div></div>`;
+  const av = avatar(c.name), awrap = el('div', 'avs'); awrap.append(av); awrap.insertAdjacentHTML('beforeend', `<i class="ck">${svg('check')}</i>`);
+  li.querySelector('.avh').replaceWith(awrap);
   li.querySelector('.nm').textContent = c.name;
   li.querySelector('.tm').textContent = c.at ? listTime(c.at) : '';
-  const pv = li.querySelector('.pv > span'); pv.textContent = c.last || 'ابدأ الكلام'; pv.dir = 'auto';
+  const pv = li.querySelector('.pv > span:last-child'); pv.textContent = c.draft || c.last || 'ابدأ الكلام'; pv.dir = 'auto';
   return li;
 }
 
-if (typeof module !== 'undefined') module.exports = { listTime, dayLabel, isLtr, snip, dur };
+if (typeof module !== 'undefined') module.exports = { listTime, dayLabel, isLtr, snip, dur, lastSeenText };
