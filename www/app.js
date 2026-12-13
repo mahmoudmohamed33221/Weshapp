@@ -11,19 +11,30 @@ function start() {
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth(), db = firebase.firestore(), FV = firebase.firestore.FieldValue, now = () => FV.serverTimestamp();
   // تخزين محلي كبير + اكتشاف تلقائي للاتصال (أسرع فتح للشاتات وأقل تعليق على الشبكات الضعيفة)
-  try { db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, experimentalAutoDetectLongPolling: true, ignoreUndefinedProperties: true }); } catch (e) {}
+  // long polling إجباري (الافتراضي): أثبت على WebView أندرويد والنسخ المستنسخة والشبكات اللي بتبوّظ الـstreaming — بيحل مشكلة "بيستقبل بس مبيبعتش".
+  // لو عايز ترجع للوضع التلقائي حط window.FORCE_LONG_POLLING = false في config.js
+  try { db.settings(Object.assign({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED, ignoreUndefinedProperties: true }, window.FORCE_LONG_POLLING === false ? { experimentalAutoDetectLongPolling: true } : { experimentalForceLongPolling: true })); } catch (e) {}
   db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
   const MS = Media.store(db);
   let me, prof, cur, unList, unMsgs, unChat, unPres, lpAt = 0, registering = false, signup = false, pushToken = null, pendingOpen = null, tab = 'chats', chats = [], newN = 0;
-  const chatMeta = new Map(), store = new Map(), localMedia = new Map();
+  const chatMeta = new Map(), store = new Map(), localMedia = new Map(), rowSigs = new Map();
   const ms = t => t && t.toMillis ? t.toMillis() : 0;
   const timeout = (p, t = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'app/timeout' }), t))]);
   // قراءة من الكاش الأول (فورية) وبعدين من السيرفر لو مفيش
   const getFast = async ref => { try { const d = await ref.get({ source: 'cache' }); if (d.exists) return d; } catch (e) {} return ref.get(); };
 
+  // ---------- تخزين محلي لكل حساب لوحده ----------
+  // قبل كده كل الحسابات على نفس التليفون كانت بتشارك نفس المسح/الأرشيف/التثبيت/المسودات (والمحادثة بين حسابين ليها نفس الـid)،
+  // فلما تبدّل حساب كانت رسايل بتختفي وحاجات بتتلخبط. دلوقتي كل حساب ليه مفاتيح بالـuid بتاعه.
+  let UK = '';
+  const SCOPED = ['wsHid', 'wsPins', 'wsMute', 'wsArch', 'wsFav', 'wsLock', 'wsMku', 'wsClr', 'wsDel', 'wsLists', 'wsDraft', 'wsHint', 'wsHidePhone', 'wsHidePres', 'wsCt'];
+  const sk = k => UK && SCOPED.includes(k) ? k + ':' + UK : k;
+  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(sk(k))); return v == null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(sk(k), JSON.stringify(v)); } catch (e) {} };
+
   // رسايل اتمسحت عندي بس
-  const HID = new Set(); try { JSON.parse(localStorage.getItem('wsHid') || '[]').forEach(x => HID.add(x)); } catch (e) {}
-  const hideLocal = k => { HID.add(k); try { localStorage.setItem('wsHid', JSON.stringify([...HID].slice(-3000))); } catch (e) {} };
+  const HID = new Set(lsGet('wsHid', []));
+  const hideLocal = k => { HID.add(k); lsSet('wsHid', [...HID].slice(-3000)); };
 
   // ---------- تحميل + رسائل سريعة ----------
   const busy = t => { $('busy').hidden = !t; if (t) $('busyt').textContent = t; $('go').disabled = $('sw').disabled = !!t; };
@@ -193,7 +204,9 @@ function start() {
 
   $('out').onclick = async () => {
     try { if (pushToken && me) await timeout(db.doc('users/' + me.uid).update({ fcmTokens: FV.arrayRemove(pushToken) }), 5000); } catch (e) {}
-    presWrite(false); Calls.stop(); auth.signOut();
+    // لازم كتابة "مش متصل" توصل قبل الخروج، وإلا هتفضل معلّقة لحد ما نفس الحساب يدخل تاني
+    try { await Promise.race([presWrite(false), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+    Calls.stop(); auth.signOut();
   };
   const renderMe = () => {
     if (!prof) return;
@@ -240,26 +253,36 @@ function start() {
   };
 
   // ---------- حالة الاتصال (متصل الآن / آخر ظهور) ----------
-  const hidePres = () => { try { return localStorage.getItem('wsHidePres') === '1'; } catch (e) { return false; } };
+  const hidePres = () => lsGet('wsHidePres', 0) === 1;
   const paintHidePres = () => { $('hidepres').firstChild.textContent = hidePres() ? 'مخفي' : 'ظاهر'; };
   function presWrite(online) {
-    if (!me) return;
-    if (hidePres()) { db.doc('presence/' + me.uid).set({ online: false, hide: true }, { merge: true }).catch(() => {}); return; }
-    db.doc('presence/' + me.uid).set({ online: !!online, hide: false, seen: now() }, { merge: true }).catch(() => {});
+    if (!me) return Promise.resolve();
+    if (hidePres()) return db.doc('presence/' + me.uid).set({ online: false, hide: true }, { merge: true }).catch(() => {});
+    return db.doc('presence/' + me.uid).set({ online: !!online, hide: false, seen: now() }, { merge: true }).catch(() => {});
   }
   $('hidepres').onclick = () => pickSheet('حالة الاتصال وآخر ظهور', [{ v: 0, t: 'ظاهر لكل اللي بكلمهم' }, { v: 1, t: 'مخفي عن الكل' }], hidePres() ? 1 : 0, v => {
-    try { localStorage.setItem('wsHidePres', v ? '1' : '0'); } catch (e) {} paintHidePres(); presWrite(!document.hidden);
+    lsSet('wsHidePres', v ? 1 : 0); paintHidePres(); presWrite(!document.hidden);
+    if (cur) { if (v) stopViewing(); else viewStart(); }
   });
-  let presT = null;
+  let presT = null, hiddenAt = 0;
   const presStart = () => { presWrite(!document.hidden); clearInterval(presT); presT = setInterval(() => { if (!document.hidden) presWrite(true); }, 50000); };
   document.addEventListener('visibilitychange', () => {
     presWrite(!document.hidden);
+    // الـWebView بيقتل اتصالات Firestore وهو في الخلفية: لو غاب أكتر من ٢٠ ثانية نصحّي الاتصال أول ما يرجع
+    if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 20000) kickNet();
     if (!document.hidden && cur) { markRead(); viewStart(); } else stopViewing();
   });
   window.addEventListener('pagehide', () => { presWrite(false); stopViewing(); });
-  // "متصل الآن" بقى معناها فاتح الشات ده بالذات دلوقتي (مش بس فاتح التطبيق على أي شاشة)
-  function viewStart() { const c = cur; if (!c) return; c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); clearInterval(c.viewT); c.viewT = setInterval(() => { if (!document.hidden && cur === c) c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); }, 8000); }
-  function stopViewing() { const c = cur; if (!c) return; clearInterval(c.viewT); c.ref.update({ ['viewing.' + me.uid]: FV.delete() }).catch(() => {}); }
+  // "متصل الآن" بقى معناها فاتح الشات ده بالذات دلوقتي (مش بس فاتح التطبيق على أي شاشة). ولو انت مخفي حالة الاتصال مبنكتبش حاجة.
+  function viewStart() { const c = cur; if (!c || !me || hidePres()) return; c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); clearInterval(c.viewT); c.viewT = setInterval(() => { if (!document.hidden && cur === c && !hidePres()) c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); }, 8000); }
+  function stopViewing() { const c = cur; if (!c) return; clearInterval(c.viewT); if (me) c.ref.update({ ['viewing.' + me.uid]: FV.delete() }).catch(() => {}); }
+  // إعادة تشغيل شبكة Firestore (بتفضّي الاتصالات المعلّقة والكتابات المستنية بتتبعت تاني)
+  let kickAt = 0;
+  function kickNet(why) {
+    if (Date.now() - kickAt < 15000) return; kickAt = Date.now();
+    if (why) toast(why);
+    db.disableNetwork().then(() => db.enableNetwork()).catch(() => {});
+  }
 
   // ---------- الإشعارات (FCM) ----------
   const Push = window.Capacitor?.Plugins?.PushNotifications;
@@ -291,13 +314,39 @@ function start() {
 
   // ---------- الدخول للتطبيق ----------
   auth.onAuthStateChanged(u => {
-    me = u; prof = null; unList && unList(); closeChat(); clearInterval(presT);
-    if (!u) { busy(''); return show('login'); }
+    me = u; prof = null; unList && unList(); unList = null; closeChat(); clearInterval(presT);
+    if (!u) { resetSession(); busy(''); return show('login'); }
     if (registering) return;
     loadHome(u);
   });
 
+  // تفريغ كل حاجة خاصة بالحساب اللي خرج: عشان الحساب الجاي ميلاقيش رسايل مرسومة على الجنب الغلط
+  // (فقاعات الرسايل كانت بتتخزّن في store بشكل "أنا/هو" بتاع الحساب القديم) ولا قوائم/إعدادات حد تاني.
+  function resetSession() {
+    try { Calls.stop(); } catch (e) {}
+    UK = ''; chats = []; newN = 0; view = 'main'; filt = 'all'; tab = 'chats';
+    chatMeta.clear(); store.clear(); localMedia.clear(); rowSigs.clear(); sel.clear(); msel.clear(); HID.clear();
+    [PINS, MUTE, ARCH, FAV, LOCK, MKU].forEach(s => s.clear());
+    [CLR, DEL, LISTS, DRAFT, HINT, PCACHE].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+    ['list', 'calllist', 'fchips'].forEach(i => { const e = $(i); if (e) e.replaceChildren(); });
+    $('q').value = ''; $('text').value = ''; $('hint').hidden = true;
+  }
+  // أول حساب يدخل بعد التحديث ياخد البيانات المحلية القديمة (كانت مشتركة)، والحسابات التانية تبدأ نضيفة
+  function adoptLegacy(uid) {
+    try {
+      if (localStorage.getItem('wsScoped1') === '1') return;
+      SCOPED.forEach(k => { const v = localStorage.getItem(k); if (v == null) return; const nk = k + ':' + uid; if (localStorage.getItem(nk) == null) localStorage.setItem(nk, v); localStorage.removeItem(k); });
+      localStorage.setItem('wsScoped1', '1');
+    } catch (e) {}
+  }
+  function reloadScoped() {
+    HID.clear(); lsGet('wsHid', []).forEach(x => HID.add(x));
+    [['wsPins', PINS], ['wsMute', MUTE], ['wsArch', ARCH], ['wsFav', FAV], ['wsLock', LOCK], ['wsMku', MKU]].forEach(([k, s]) => { s.clear(); lsGet(k, []).forEach(x => s.add(x)); });
+    [['wsClr', CLR], ['wsDel', DEL], ['wsLists', LISTS], ['wsDraft', DRAFT], ['wsHint', HINT], ['wsCt', PCACHE]].forEach(([k, o]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, lsGet(k, {})); });
+  }
+
   async function loadHome(u, welcome) {
+    UK = u.uid; adoptLegacy(u.uid); reloadScoped();
     try { prof = (await timeout(getFast(db.doc('users/' + u.uid)))).data(); }
     catch (e) { busy(''); show('login'); $('err').textContent = msg(e); return; }
     if (!prof) {
@@ -315,10 +364,19 @@ function start() {
       logCall: logCall, getIce: () => sync({ action: 'ice' }).then(j => j && j.iceServers).catch(() => null),
       clearNotifs: () => { try { Push && Push.removeAllDeliveredNotifications(); } catch (e) {} },
     });
+    rowSigs.clear();
     unList = db.collection('chats').where('members', 'array-contains', u.uid).onSnapshot(s => {
       chats = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
       chatMeta.clear(); s.docs.forEach(d => chatMeta.set(d.id, d.data({ serverTimestamps: 'estimate' })));
-      renderList();
+      // لو اللي اتغيّر بس "بيكتب/جوه الشات" مش بنعيد رسم القائمة كلها (بنحدّث كلمة "متصل الآن" بس)
+      let structural = rowSigs.size !== s.size; const seen = new Map();
+      chats.forEach(c => {
+        const o = c.members.find(m => m !== me.uid), sig = [c.last, ms(c.lastAt), c.lastFrom, (c.unread || {})[me.uid], ms((c.read || {})[o]), ms((c.delivered || {})[o]), (c.names || {})[o]].join('|');
+        if (rowSigs.get(o) !== sig) structural = true; seen.set(o, sig);
+      });
+      rowSigs.clear(); seen.forEach((v, k) => rowSigs.set(k, v));
+      if (structural) renderList();
+      else { chats.forEach(c => { const o = c.members.find(m => m !== me.uid), li = document.querySelector('#list li.ch[data-o="' + o + '"]'); if (li) li._vw = ms((c.viewing || {})[o]); }); paintLive(); }
       s.docs.forEach(d => {
         const c = d.data();
         if (c.lastFrom && c.lastFrom !== me.uid && ms(c.lastAt) > ms((c.delivered || {})[me.uid]))
@@ -328,12 +386,10 @@ function start() {
   }
 
   // ---------- قائمة المحادثات (تحديد بالضغطة المطوّلة زي واتساب + أرشيف + مفضلة + قوائم + قفل) ----------
-  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const mkSet = k => { const st = new Set(lsGet(k, [])); st.save = () => lsSet(k, [...st]); return st; };
   const PINS = mkSet('wsPins'), MUTE = mkSet('wsMute'), ARCH = mkSet('wsArch'), FAV = mkSet('wsFav'), LOCK = mkSet('wsLock'), MKU = mkSet('wsMku');
   const SETS = { mute: MUTE, fav: FAV, lock: LOCK, arch: ARCH, pin: PINS };
-  const CLR = lsGet('wsClr', {}), DEL = lsGet('wsDel', {}), LISTS = lsGet('wsLists', {}), DRAFT = lsGet('wsDraft', {}), HINT = lsGet('wsHint', {});
+  const CLR = lsGet('wsClr', {}), DEL = lsGet('wsDel', {}), LISTS = lsGet('wsLists', {}), DRAFT = lsGet('wsDraft', {}), HINT = lsGet('wsHint', {}), PCACHE = lsGet('wsCt', {});
   const chatIdOf = other => [me.uid, other].sort().join('_');
   let view = 'main', filt = 'all'; const sel = new Set();
 
@@ -341,7 +397,7 @@ function start() {
     return chats.map(c => {
       const other = c.members.find(m => m !== me.uid), id = chatIdOf(other), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0, cleared = (CLR[id] || 0) >= t;
       return {
-        id, other, name: (c.names || {})[other] || '', last: cleared ? '' : (c.last || ''), mine: !cleared && c.lastFrom === me.uid, t, unread: un,
+        id, other, name: (c.names || {})[other] || '', last: cleared ? '' : (c.last || ''), mine: !cleared && c.lastFrom === me.uid, t, unread: un, vw: ms((c.viewing || {})[other]),
         at: c.lastAt ? c.lastAt.toDate() : null,
         status: ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
       };
@@ -410,12 +466,20 @@ function start() {
     rows.forEach(r => {
       r.pinned = PINS.has(r.other); r.muted = MUTE.has(r.other); r.flag = MKU.has(r.other) && !r.unread; r.sel = sel.has(r.other);
       r.draft = !cur && DRAFT[r.id] ? String(DRAFT[r.id]).replace(/\s+/g, ' ').slice(0, 60) : '';
-      const li = buildChatRow(r); rowPress(li, r); els.push(li);
+      r.live = isLive(r.vw);
+      const li = buildChatRow(r); li._vw = r.vw; rowPress(li, r); els.push(li);
     });
     $('list').replaceChildren(...els);
     $('hint').hidden = all.length > 0 || view !== 'main';
     $('nbadge').hidden = !total; $('nbadge').textContent = total > 99 ? '+99' : num(total);
   }
+  // "متصل الآن" في القائمة: بتظهر بس لو الطرف التاني جوه الشات ده دلوقتي (آخر نبضة من أقل من ١٥ ثانية)، ولو لأ مبنكتبش حاجة
+  const isLive = vw => !!vw && Date.now() - vw < 15000;
+  function paintLive() {   // بنحدّث الكلمة من غير ما نعيد رسم القائمة (عشان الضغطة المطوّلة والسكرول ميتأثروش)
+    if (!me || $('home').hidden) return;
+    document.querySelectorAll('#list li.ch[data-o] .lv').forEach(e => { const on = isLive(e.closest('li')._vw); if (e.hidden === on) e.hidden = !on; });
+  }
+  setInterval(paintLive, 3000);
   // ضغطة مطوّلة = تحديد، وبعدها أي ضغطة = تحديد/إلغاء تحديد
   function rowPress(li, r) {
     let t = null, fired = false, sx = 0, sy = 0;
@@ -514,7 +578,95 @@ function start() {
   $('q').oninput = renderList;
 
   const nSay = t => { $('nst').textContent = t; };
-  $('add').onclick = () => { $('nin').value = ''; nSay(''); $('nm').hidden = false; $('nin').focus(); };
+  const openManual = () => { $('nin').value = ''; nSay(''); $('nm').hidden = false; $('nin').focus(); };
+  $('add').onclick = () => openContacts();
+
+  // ======================================================================
+  //  محادثة جديدة من جهات الاتصال (زي واتساب): المسجّلين في Weshapp فوق، والباقي ليهم زرار دعوة
+  //  أرقامك بتفضل على تليفونك؛ بس بنسأل Firestore "الرقم ده مسجّل؟" (قراءة واحدة لكل رقم، ونحفظ النتيجة محليًا).
+  // ======================================================================
+  const normC = raw => { let d = normPhone(raw); if (/^1[0125]\d{8}$/.test(d)) d = '20' + d; return /^\d{8,15}$/.test(d) ? d : ''; };
+  const fmtNum = n => /^20\d{10}$/.test(n) ? '0' + n.slice(2) : '+' + n;
+  async function lookupPhone(p) {
+    const c = PCACHE[p], t = Date.now();
+    if (c && t - c.t < (c.u ? 7 * 864e5 : 36e5)) return c;        // المسجّل بنفتكره أسبوع، وغير المسجّل ساعة (ممكن يسجّل بعدين)
+    try {
+      const d = await db.doc('phones/' + p).get();
+      return PCACHE[p] = d.exists ? { u: d.data().uid, n: d.data().name || '', t } : { u: 0, n: '', t };
+    } catch (e) { return c || null; }
+  }
+  let ctSaveT = 0;
+  const saveCt = () => { clearTimeout(ctSaveT); ctSaveT = setTimeout(() => { const ks = Object.keys(PCACHE); if (ks.length > 4000) ks.sort((a, b) => PCACHE[a].t - PCACHE[b].t).slice(0, ks.length - 4000).forEach(k => delete PCACHE[k]); lsSet('wsCt', PCACHE); }, 800); };
+  const inviteText = () => (window.INVITE_TEXT || 'أنا بستخدم Weshapp للمحادثات 💬 حمّل التطبيق وسجّل برقمك وكلمني.') + (window.INVITE_URL ? '\n' + window.INVITE_URL : '');
+  const invite = n => { try { openUrl('sms:+' + n + '?body=' + encodeURIComponent(inviteText())); } catch (e) { toast('مقدرتش أفتح الرسايل'); } };
+
+  async function openContacts() {
+    const P = window.Capacitor?.Plugins?.WsContacts;
+    const lay = document.createElement('div'); lay.className = 'wlay cpick';
+    lay.innerHTML = `<div class="cph"><button class="ib cx" data-a="x" type="button" aria-label="رجوع">${svg('back')}</button><div class="cpt"><b>محادثة جديدة</b><small class="cps"></small></div></div>
+      <label class="search"><i>${svg('search')}</i><input type="search" placeholder="ابحث بالاسم أو الرقم" autocomplete="off"></label>
+      <div class="cpb"><button class="cpm" data-a="m" type="button">${svg('person')}<span><b>إدخال رقم أو ID يدويًا</b><small>لو الشخص مش محفوظ عندك في الأرقام</small></span></button><div class="cpn" hidden></div><div class="cpl"></div></div>`;
+    const sub = lay.querySelector('.cps'), list = lay.querySelector('.cpl'), note = lay.querySelector('.cpn'), inp = lay.querySelector('input');
+    let all = [], q = '', closed = false, rT = 0;
+    const regOf = c => { for (const n of c.nums) { const r = PCACHE[n]; if (r && r.u && r.u !== me.uid) return { n, u: r.u }; } return null; };
+    const head = (t, n) => { const h = document.createElement('div'); h.className = 'cph2'; h.textContent = t + ' (' + num(n) + ')'; return h; };
+    const go = (uid, cname, n) => {
+      HINT[uid] = Object.assign(HINT[uid] || {}, { phone: n }); lsSet('wsHint', HINT);
+      const nm = ((chatMeta.get(chatIdOf(uid)) || {}).names || {})[uid] || cname;   // لو ليكم محادثة قبل كده نفضل على الاسم الموجود
+      Media.popLayer(); open(uid, nm);
+    };
+    const row = (c, r) => {
+      const li = document.createElement('div'); li.className = 'ch cprow';
+      li.innerHTML = '<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span></div><div class="l2"><span class="pv"><span></span></span></div></div>' + (r ? '' : '<button class="inv" type="button">دعوة</button>');
+      li.querySelector('.avh').replaceWith(avatar(c.name));
+      li.querySelector('.nm').textContent = c.name;
+      li.querySelector('.pv > span').textContent = fmtNum(r ? r.n : c.nums[0]);
+      if (r) li.onclick = () => go(r.u, c.name, r.n); else li.querySelector('.inv').onclick = e => { e.stopPropagation(); invite(c.nums[0]); };
+      return li;
+    };
+    const render = () => {
+      const f = q.trim().toLowerCase(), fd = f.replace(/\D/g, ''), reg = [], inv = [];
+      all.forEach(c => { if (f && !c.name.toLowerCase().includes(f) && !(fd && c.nums.some(n => n.includes(fd) || fmtNum(n).includes(fd)))) return; const r = regOf(c); (r ? reg : inv).push([c, r]); });
+      const els = [];
+      if (reg.length) { els.push(head('جهات اتصال على Weshapp', reg.length)); reg.forEach(([c, r]) => els.push(row(c, r))); }
+      if (inv.length) { els.push(head('ادعُ للانضمام إلى Weshapp', inv.length)); inv.slice(0, 400).forEach(([c]) => els.push(row(c, null))); }
+      if (!els.length && all.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'مفيش نتايج'; els.push(p); }
+      list.replaceChildren(...els);
+    };
+    const renderSoon = () => { clearTimeout(rT); rT = setTimeout(() => { if (!closed) render(); }, 600); };
+    lay.addEventListener('click', e => {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      if (b.dataset.a === 'x') Media.popLayer();
+      else if (b.dataset.a === 'm') { Media.popLayer(); setTimeout(openManual, 120); }
+      else if (b.dataset.a === 'r') { Media.popLayer(); setTimeout(openContacts, 260); }
+    });
+    inp.oninput = () => { q = inp.value; render(); };
+    Media.pushLayer(lay, () => { closed = true; clearTimeout(rT); saveCt(); });
+
+    const say = (t, retry) => { note.hidden = !t; note.textContent = t || ''; if (t && retry) note.insertAdjacentHTML('beforeend', '<br><button class="inv" data-a="r" type="button">حاول تاني</button>'); };
+    if (!P) return say('قائمة جهات الاتصال شغّالة في تطبيق الأندرويد بس. تقدر تكتب الرقم أو الـID يدويًا من الزرار اللي فوق.');
+    sub.textContent = 'جاري تحميل جهات الاتصال…';
+    let res;
+    try { res = await P.getContacts(); }
+    catch (e) { sub.textContent = ''; return say(e && (e.code === 'denied' || /denied|permission/i.test(e.message || '')) ? 'محتاجين إذن جهات الاتصال عشان نظهرلك مين من أصحابك على Weshapp. فعّله من إعدادات الموبايل ثم ارجع جرّب.' : 'مقدرتش أقرا جهات الاتصال: ' + ((e && e.message) || ''), true); }
+    if (closed) return;
+    const dup = new Set();
+    (res.contacts || []).forEach(x => {
+      const nums = [...new Set((x.numbers || []).map(normC).filter(n => n && n !== prof.phone))]; if (!nums.length) return;
+      const name = String(x.name || '').trim() || fmtNum(nums[0]), key = name + '|' + nums.join(',');
+      if (dup.has(key)) return; dup.add(key); all.push({ name, nums });
+    });
+    all.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    render();
+    if (!all.length) return say('مفيش أرقام محفوظة على تليفونك.');
+    // بندوّر على المسجّلين بالتوازي (٦ مرة واحدة)، وبنحدّث الشاشة على دفعات
+    const todo = [...new Set(all.flatMap(c => c.nums))].filter(n => { const c = PCACHE[n]; return !c || Date.now() - c.t >= (c.u ? 7 * 864e5 : 36e5); });
+    let done = 0, i = 0;
+    const worker = async () => { while (!closed && i < todo.length) { const n = todo[i++]; await lookupPhone(n); done++; sub.textContent = 'بندوّر على أصحابك اللي على Weshapp… ' + num(done) + ' / ' + num(todo.length); renderSoon(); } };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    if (closed) return;
+    sub.textContent = ''; render(); saveCt();
+  }
   $('ncancel').onclick = () => { $('nm').hidden = true; };
   $('nin').onkeydown = e => { if (e.key === 'Enter') $('nstart').click(); };
   $('nstart').onclick = async () => {
@@ -570,6 +722,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     c.ctx = { get: (fid, mime) => MS.get(id, fid, mime), toast };
     c.hook = (m, row) => { if (m.kind === 'image') Media.hookImage(m, row, c.ctx); else if (m.kind === 'audio') Media.hookAudio(m, row, c.ctx); };
     $('peer').textContent = name; { const a = avatar(name, 'sm'); $('pav').replaceWith(a); a.id = 'pav'; } $('psub').textContent = '';
+    paintPid(other, (meta || {}).info);
     $('text').value = DRAFT[id] || ''; fit(); updSend(); closeEmoji(); $('down').hidden = true; if (MKU.delete(other)) MKU.save(); rpBar(); $('rec').hidden = true; $('bar').hidden = false;
     $('mlist').replaceChildren();
     show('chat');
@@ -584,7 +737,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
       const pr = ms((x.read || {})[other]), dl = ms((x.delivered || {})[other]), ty = (x.typing || {})[other];
-      c.viewAt = ms((x.viewing || {})[other]);
+      c.viewAt = ms((x.viewing || {})[other]); paintPid(other, x.info);
       if (ty) { const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0; if (c.typSeen === undefined) c.typSeen = tm; else if (tm !== c.typSeen) { c.typSeen = tm; c.typAt = Date.now(); } c.typK = ty.k || ''; }
       subtitle();
       if (pr !== c.peerRead || dl !== c.delivered) { c.peerRead = pr; c.delivered = dl; draw(); }
@@ -611,6 +764,11 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     cur.ref.update({ ['read.' + me.uid]: now(), ['delivered.' + me.uid]: now(), ['unread.' + me.uid]: 0 }).catch(() => {});
   }
 
+  // الـID بتاع الطرف التاني: سطر صغير تحت "آخر ظهور" في هيدر المحادثة
+  function paintPid(other, info) {
+    const h = ((info || {})[other] || {}).handle || (HINT[other] || {}).handle || '', e = $('pid'), t = h ? '@' + h : '';
+    if (e.textContent !== t) e.textContent = t;
+  }
   function subtitle() {
     if (!cur) return; const c = cur, p = c.pres;
     let t = '', cls = '';
@@ -687,13 +845,17 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   function send() {
     const t = text.value.trim();
     if (!t || !cur) return;
-    const c = cur, rp = c.reply;
-    text.value = ''; fit(); updSend(); c.reply = null; rpBar(); c.lastK = ''; delete DRAFT[c.id]; lsSet('wsDraft', DRAFT); 
+    const c = cur;
+    // قبل كده النص كان بيتمسح من الخانة قبل ما نعرف إن المحادثة محظورة — فالرسالة كانت بتضيع من غير ما تتبعت
     if (isBlocked(c)) return toast('مينفعش تبعت: المحادثة دي محظورة');
+    const rp = c.reply;
+    text.value = ''; fit(); updSend(); c.reply = null; rpBar(); c.lastK = ''; delete DRAFT[c.id]; lsSet('wsDraft', DRAFT);
     const batch = db.batch(), mref = c.ref.collection('messages').doc(), data = { from: me.uid, kind: 'text', text: t, cli: Media.cli(), at: now() };
     if (rp) data.rp = rp; addTtl(c, data);
     batch.set(mref, data); batch.update(c.ref, bump(c, t, 'text'));
-    batch.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: mref.id })).catch(fail);
+    // لو السيرفر مردّش على الكتابة في ١٢ ثانية: نصحّي الاتصال (الرسالة فضلت معلّقة ومش بتتبعت)
+    const wd = setTimeout(() => kickNet('الاتصال بطيء… بنحاول نبعت الرسالة تاني'), 12000);
+    batch.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: mref.id })).catch(fail).finally(() => clearTimeout(wd));
   }
 
   // ---------- الرد (اقتباس) ----------
@@ -999,7 +1161,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     clearMsel();
     stopViewing();
     unMsgs && unMsgs(); unChat && unChat(); unPres && unPres(); unMsgs = unChat = unPres = null;
-    if (cur) { clearInterval(cur.subT); if (cur.lastK) { cur.ref.update({ ['typing.' + me.uid]: { k: '', t: Date.now() } }).catch(() => {}); } }
+    if (cur) { clearInterval(cur.subT); if (cur.lastK && me) { cur.ref.update({ ['typing.' + me.uid]: { k: '', t: Date.now() } }).catch(() => {}); } }
     if (rec) { const r = rec; rec = null; clearInterval(recI); r.stop(false); }
     Media.stopAudio(); Media.closeAll();
     cur = null; $('mlist').replaceChildren(); $('rec').hidden = true;
