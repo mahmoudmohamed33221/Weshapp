@@ -47,6 +47,8 @@ function doPost(e) {
   let locked = false;
   try {
     const body = JSON.parse(e.postData.contents);
+    // تأكيد استلام جاي من خدمة الأندرويد (التطبيق مقفول): مفيش idToken، الأمان بالتوقيع (HMAC) اللي السيرفر نفسه حطّه في الإشعار
+    if (body.action === 'ack') return json_(ackFromDevice_(body));
     const tok = String(body.idToken || '');
     if (!tok) throw new Error('no token');
     if (body.action === 'msg') {
@@ -303,7 +305,21 @@ function sendPush_(tok, chatId, msgId) {
       } }),
     });
     const code = r.getResponseCode();
-    if (code === 200) sent++;
+    if (code === 200) {
+      sent++;
+      // رسالة صامتة للجهاز: لما توصله (حتى والتطبيق مقفول) خدمة الأندرويد بتبلّغنا "وصلت" فنكتب delivered في الشات
+      try {
+        UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/messages:send', {
+          method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+          headers: { Authorization: 'Bearer ' + at },
+          payload: JSON.stringify({ message: {
+            token: t,
+            data: { type: 'ack', ak: 'msg', aa: chatId, ab: msgId, au: other, as: ackSig_('msg', chatId, msgId, other), aurl: ackUrl_() },
+            android: { priority: 'HIGH', ttl: '120s' },
+          } }),
+        });
+      } catch (ae) { console.error('ack push: ' + ae); }
+    }
     else if (code === 404 || /UNREGISTERED/.test(r.getContentText())) removeToken_(at, other, t);   // توكن ميت
     else console.error('fcm ' + code + ' ' + r.getContentText().slice(0, 200));
   });
@@ -349,7 +365,8 @@ function sendCallPush_(tok, callId, event) {
     let r;
     if (ring) {
       // رسالة data فقط: خدمة الأندرويد (WsMessagingService) بتعرض شاشة مكالمة كاملة + رنين متكرر حتى لو التطبيق مقفول
-      r = post({ data: { type: 'call', ring: '1', callId: callId, peer: uid, name: call.callerName || 'Weshapp', kind: String(call.kind || 'audio'), t: title, b: body },
+      r = post({ data: { type: 'call', ring: '1', callId: callId, peer: uid, name: call.callerName || 'Weshapp', kind: String(call.kind || 'audio'), t: title, b: body,
+          ak: 'call', aa: callId, ab: '', au: call.callee, as: ackSig_('call', callId, '', call.callee), aurl: ackUrl_() },
         android: { priority: 'HIGH', ttl: '30s' } }, t);
     } else {
       post({ data: { type: 'callend', callId: callId }, android: { priority: 'HIGH', ttl: '60s' } }, t);       // يوقف الرنين
@@ -362,6 +379,53 @@ function sendCallPush_(tok, callId, event) {
     else console.error('fcm call ' + code + ' ' + r.getContentText().slice(0, 200));
   });
   return sent;
+}
+
+/* ---------- تأكيد الاستلام من الجهاز (علامتين صح رصاصي حتى والتطبيق مقفول + "جاري الرنين") ----------
+ * الإشعار بيحمل توقيع HMAC مربوط بـ(النوع، الشات/المكالمة، الرسالة، المستلم). الجهاز بيرجّعه للسكربت،
+ * والسكربت بيتأكد من التوقيع وبيكتب delivered (أو ringAt للمكالمة) بصلاحية السيرفر.
+ * السر بيتولّد لوحده وبيتحفظ في Script properties باسم ACK_SECRET. */
+function ackSecret_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('ACK_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('ACK_SECRET', s); }
+  return s;
+}
+
+function ackSig_(kind, a, b, uid) {
+  const raw = Utilities.computeHmacSha256Signature([kind, a, b, uid].join('|'), ackSecret_());
+  return Utilities.base64EncodeWebSafe(raw).replace(/=+$/, '');
+}
+
+function ackUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+function ackFromDevice_(b) {
+  const kind = String(b.kind || ''), a = String(b.a || ''), bb = String(b.b || ''), uid = String(b.uid || '');
+  if (!/^[A-Za-z0-9_-]{6,128}$/.test(uid) || !/^[A-Za-z0-9_-]{4,200}$/.test(a) || !/^[A-Za-z0-9_-]{0,200}$/.test(bb)) throw new Error('bad ack');
+  if (String(b.sig || '') !== ackSig_(kind, a, bb, uid)) throw new Error('bad sig');
+  const sa = saConfig_();
+  if (!sa) throw new Error('FCM_SA missing');
+  const at = accessToken_(sa);
+  const base = 'projects/' + CFG.PROJECT_ID + '/databases/(default)/documents';
+  let write;
+  if (kind === 'msg') {
+    // delivered.<uid> = وقت السيرفر الآن (المرسل بيقارنه بوقت كل رسالة)
+    write = { update: { name: base + '/chats/' + a }, updateMask: { fieldPaths: [] },
+      updateTransforms: [{ fieldPath: 'delivered.`' + uid + '`', setToServerValue: 'REQUEST_TIME' }],
+      currentDocument: { exists: true } };
+  } else if (kind === 'call') {
+    write = { update: { name: base + '/calls/' + a, fields: { ringAt: { integerValue: String(Date.now()) } } },
+      updateMask: { fieldPaths: ['ringAt'] }, currentDocument: { exists: true } };
+  } else throw new Error('bad kind');
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + base + ':commit', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + at }, payload: JSON.stringify({ writes: [write] }),
+  });
+  const code = r.getResponseCode();
+  if (code !== 200) console.error('ack ' + code + ' ' + r.getContentText().slice(0, 200));
+  return { ok: code === 200 };
 }
 
 function removeToken_(at, uid, token) {
