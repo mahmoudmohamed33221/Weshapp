@@ -54,17 +54,24 @@
    <ul id="calllist"></ul>
   </div>
   <div id="p-settings" class="pane set" hidden>
-   <div class="prof"><div class="av lg" id="sav" data-i="person"></div><div class="bd"><b id="sname"></b><span id="sphone" dir="ltr"></span></div></div>
+   <div class="setbar"><button id="s-edit" class="ib" aria-label="تعديل الـID" data-i="pen"></button><button id="s-share" class="ib" aria-label="مشاركة" data-i="link"></button><button id="s-find" class="ib" aria-label="بحث" data-i="search"></button></div>
+   <label class="search" id="s-q" hidden><i data-i="search"></i><input id="s-qi" type="search" placeholder="ابحث في الإعدادات" autocomplete="off"></label>
+   <div class="prof2"><div class="av lg" id="sav" data-i="person"></div><div class="bub">عبّر عن نفسك بالرموز التعبيرية!</div><b id="sname"></b><span id="sphone" dir="ltr"></span></div>
+   <div id="setlist"></div>
+   <div id="setstore" hidden>
    <div class="grp">
     <div class="kv"><span>الـID</span><button id="sid" class="ghost"></button></div>
     <div class="kv"><span>الإشعارات</span><span id="pushst">—</span></div>
     <div class="kv"><span>مزامنة الرسايل</span><span id="sync">—</span></div>
+    <div class="kv"><span>كلمة السر</span><button id="chpw" class="ghost">تغيير</button></div>
     <div class="kv"><span>قفل التطبيق (PIN)</span><button id="applock" class="ghost">مقفول</button></div>
     <div class="kv"><span>حالة الاتصال وآخر ظهور</span><button id="hidepres" class="ghost sdd">ظاهر<i data-i="down"></i></button></div>
     <div class="kv"><span>إظهار رقمي لجهات الاتصال</span><button id="hidephone" class="ghost sdd">ظاهر<i data-i="down"></i></button></div>
    </div>
    <div class="grp">
     <div class="kv col"><span>خلفية المحادثات</span><div class="chips" id="bgs"><button data-b="plain">سادة</button><button data-b="dots">نقط</button><button data-b="waves">موجات</button><button data-b="doodle">رسومات</button></div></div>
+   </div>
+   
    </div>
    <button id="out" class="danger">تسجيل الخروج</button>
   </div>
@@ -121,4 +128,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="guard.js"></script>
-<script src="config.js"></script><script src="lib.js"></script><script src="ui.js"></script><script src="media.js"></script><script src="calls.js"></script><script src="app.js"></script><script src="extras.js"></script></body></html>
+<script src="config.js"></script><script src="lib.js"></script><script src="ui.js"></script><script src="media.js"></script><script src="calls.js"></script><script src="app.js"></script><script src="extras.js"></script><script src="settings.js"></script></body></html>
