@@ -371,7 +371,7 @@ function start() {
       // لو اللي اتغيّر بس "بيكتب/جوه الشات" مش بنعيد رسم القائمة كلها (بنحدّث كلمة "متصل الآن" بس)
       let structural = rowSigs.size !== s.size; const seen = new Map();
       chats.forEach(c => {
-        const o = c.members.find(m => m !== me.uid), sig = [c.last, ms(c.lastAt), c.lastFrom, (c.unread || {})[me.uid], ms((c.read || {})[o]), ms((c.delivered || {})[o]), (c.names || {})[o]].join('|');
+        const o = c.members.find(m => m !== me.uid), sig = [c.last, ms(c.lastAt), c.lastFrom, (c.unread || {})[me.uid], ms((c.read || {})[o]), ms((c.delivered || {})[o]), (c.names || {})[o], ((c.blocked || {})[me.uid]) ? 1 : 0].join('|');
         if (rowSigs.get(o) !== sig) structural = true; seen.set(o, sig);
       });
       rowSigs.clear(); seen.forEach((v, k) => rowSigs.set(k, v));
@@ -396,8 +396,9 @@ function start() {
   function rowsOf() {
     return chats.map(c => {
       const other = c.members.find(m => m !== me.uid), id = chatIdOf(other), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0, cleared = (CLR[id] || 0) >= t;
+      const blk = !!((c.blocked || {})[me.uid]);
       return {
-        id, other, name: (c.names || {})[other] || '', last: cleared ? '' : (c.last || ''), mine: !cleared && c.lastFrom === me.uid, t, unread: un, vw: ms((c.viewing || {})[other]),
+        id, other, name: (c.names || {})[other] || '', last: blk ? 'تم حظر هذا الشخص' : cleared ? '' : (c.last || ''), mine: !blk && !cleared && c.lastFrom === me.uid, t, unread: blk ? 0 : un, vw: ms((c.viewing || {})[other]),
         at: c.lastAt ? c.lastAt.toDate() : null,
         status: ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
       };
@@ -603,9 +604,9 @@ function start() {
   async function openContacts() {
     const P = window.Capacitor?.Plugins?.WsContacts;
     const lay = document.createElement('div'); lay.className = 'wlay cpick';
-    lay.innerHTML = `<div class="cph"><button class="ib cx" data-a="x" type="button" aria-label="رجوع">${svg('back')}</button><div class="cpt"><b>محادثة جديدة</b><small class="cps"></small></div></div>
+    lay.innerHTML = `<div class="cph"><button class="ib cx" data-a="x" type="button" aria-label="رجوع">${svg('back')}</button><div class="cpt"><b>محادثة جديدة</b><small class="cps"></small></div><button class="ib" data-a="rs" type="button" aria-label="إعادة فحص جهات الاتصال">${svg('refresh')}</button></div>
       <label class="search"><i>${svg('search')}</i><input type="search" placeholder="ابحث بالاسم أو الرقم" autocomplete="off"></label>
-      <div class="cpb"><button class="cpm" data-a="m" type="button">${svg('person')}<span><b>إدخال رقم أو ID يدويًا</b><small>لو الشخص مش محفوظ عندك في الأرقام</small></span></button><div class="cpn" hidden></div><div class="cpl"></div></div>`;
+      <div class="cpb"><button class="cpm" data-a="m" type="button">${svg('person')}<span><b>إدخال رقم أو ID يدويًا</b><small>لو الشخص مش محفوظ عندك في الأرقام</small></span></button><div class="cpn" hidden></div><div class="cpl"></div></div><div class="cprog" hidden><div class="cpc"><div class="spin"></div><b>بنفحص جهات الاتصال</b><p class="cpp">…</p><div class="bar"><i></i></div><small>استنى لحد ما الفحص يخلص</small></div></div>`;
     const sub = lay.querySelector('.cps'), list = lay.querySelector('.cpl'), note = lay.querySelector('.cpn'), inp = lay.querySelector('input');
     let all = [], q = '', closed = false, rT = 0;
     const regOf = c => { for (const n of c.nums) { const r = PCACHE[n]; if (r && r.u && r.u !== me.uid) return { n, u: r.u }; } return null; };
@@ -639,16 +640,18 @@ function start() {
       if (b.dataset.a === 'x') Media.popLayer();
       else if (b.dataset.a === 'm') { Media.popLayer(); setTimeout(openManual, 120); }
       else if (b.dataset.a === 'r') { Media.popLayer(); setTimeout(openContacts, 260); }
+      else if (b.dataset.a === 'rs') { all.forEach(c => c.nums.forEach(n => { delete PCACHE[n]; })); saveCt(); Media.popLayer(); setTimeout(openContacts, 260); }
     });
     inp.oninput = () => { q = inp.value; render(); };
     Media.pushLayer(lay, () => { closed = true; clearTimeout(rT); saveCt(); });
 
     const say = (t, retry) => { note.hidden = !t; note.textContent = t || ''; if (t && retry) note.insertAdjacentHTML('beforeend', '<br><button class="inv" data-a="r" type="button">حاول تاني</button>'); };
     if (!P) return say('قائمة جهات الاتصال شغّالة في تطبيق الأندرويد بس. تقدر تكتب الرقم أو الـID يدويًا من الزرار اللي فوق.');
-    sub.textContent = 'جاري تحميل جهات الاتصال…';
+    const pg = lay.querySelector('.cprog'), pp = lay.querySelector('.cpp'), pb = lay.querySelector('.bar i');
+    pg.hidden = false; pp.textContent = 'بنقرا جهات الاتصال…'; pb.style.width = '4%';
     let res;
     try { res = await P.getContacts(); }
-    catch (e) { sub.textContent = ''; return say(e && (e.code === 'denied' || /denied|permission/i.test(e.message || '')) ? 'محتاجين إذن جهات الاتصال عشان نظهرلك مين من أصحابك على Weshapp. فعّله من إعدادات الموبايل ثم ارجع جرّب.' : 'مقدرتش أقرا جهات الاتصال: ' + ((e && e.message) || ''), true); }
+    catch (e) { pg.hidden = true; return say(e && (e.code === 'denied' || /denied|permission/i.test(e.message || '')) ? 'محتاجين إذن جهات الاتصال عشان نظهرلك مين من أصحابك على Weshapp. دوس "حاول تاني" وهيطلب منك الإذن تاني.' : 'مقدرتش أقرا جهات الاتصال: ' + ((e && e.message) || ''), true); }
     if (closed) return;
     const dup = new Set();
     (res.contacts || []).forEach(x => {
@@ -657,15 +660,15 @@ function start() {
       if (dup.has(key)) return; dup.add(key); all.push({ name, nums });
     });
     all.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-    render();
-    if (!all.length) return say('مفيش أرقام محفوظة على تليفونك.');
+    if (!all.length) { pg.hidden = true; return say('مفيش أرقام محفوظة على تليفونك.'); }
+    pp.textContent = 'لقينا ' + num(all.length) + ' جهة اتصال…';
     // بندوّر على المسجّلين بالتوازي (٦ مرة واحدة)، وبنحدّث الشاشة على دفعات
     const todo = [...new Set(all.flatMap(c => c.nums))].filter(n => { const c = PCACHE[n]; return !c || Date.now() - c.t >= (c.u ? 7 * 864e5 : 36e5); });
     let done = 0, i = 0;
-    const worker = async () => { while (!closed && i < todo.length) { const n = todo[i++]; await lookupPhone(n); done++; sub.textContent = 'بندوّر على أصحابك اللي على Weshapp… ' + num(done) + ' / ' + num(todo.length); renderSoon(); } };
+    const worker = async () => { while (!closed && i < todo.length) { const n = todo[i++]; await lookupPhone(n); done++; pp.textContent = 'تم فحص ' + num(done) + ' من ' + num(todo.length) + ' رقم'; pb.style.width = Math.max(4, Math.round(done / todo.length * 100)) + '%'; } };
     await Promise.all(Array.from({ length: 6 }, worker));
     if (closed) return;
-    sub.textContent = ''; render(); saveCt();
+    pb.style.width = '100%'; pg.hidden = true; sub.textContent = ''; render(); saveCt();
   }
   $('ncancel').onclick = () => { $('nm').hidden = true; };
   $('nin').onkeydown = e => { if (e.key === 'Enter') $('nstart').click(); };
@@ -692,8 +695,17 @@ function start() {
   const paintMsel = () => {
     document.querySelectorAll('#mlist .mr[data-k]').forEach(r => r.classList.toggle('selm', msel.has(r.dataset.k)));
     const on = msel.size > 0; $('chdh').hidden = on; $('mselbar').hidden = !on;
-    if (on) $('mscnt').textContent = num(msel.size);
+    if (on) { $('mscnt').textContent = num(msel.size); paintActs(); }
+    else if (typeof closeRx === 'function') closeRx();
   };
+  // أزرار الشريط العلوي (رد / تعديل / ...) لما رسالة واحدة بس تكون متحددة
+  function paintActs() {
+    const box = $('mact'), c = cur; box.replaceChildren(); if (!c || msel.size !== 1) return;
+    const m = c.byKey && c.byKey.get([...msel][0]); if (!m || m.deleted) return;
+    const add = (id, icon, label) => { const b = document.createElement('button'); b.className = 'ib'; b.dataset.a = id; b.setAttribute('aria-label', label); b.innerHTML = svg(icon); box.append(b); };
+    add('reply', 'reply', 'رد');
+    WS.msgActions.filter(x => x.id !== 'fwd' && x.show(m, c)).forEach(x => add('x:' + x.id, x.icon, x.label));
+  }
   const toggleMsel = k => { msel.has(k) ? msel.delete(k) : msel.add(k); paintMsel(); };
   const clearMsel = () => { msel.clear(); paintMsel(); };
 
@@ -710,7 +722,11 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   const bump = (c, last, kind) => ({ last: String(last).slice(0, 80), lastFrom: me.uid, lastAt: now(), lastKind: kind, ['unread.' + c.other]: FV.increment(1), ['typing.' + me.uid]: { k: '', t: Date.now() } });
 
   // محادثة محظورة (أنا حظرته أو هو حظرني) + مؤقّت الرسايل
-  const isBlocked = c => { const b = ((chatMeta.get(c.id) || {}).blocked) || {}; return !!(b[c.other] || b[me.uid]); };
+  const isBlocked = c => { const b = ((chatMeta.get(c.id) || {}).blocked) || {}; return !!(b[me.uid] || b[c.other]); };
+  const blockedMe = c => !!(((chatMeta.get(c.id) || {}).blocked || {})[c.other]);
+  const paintBlk = () => document.body.classList.toggle('blkme', !!(cur && blockedMe(cur)));
+  // الحظر صامت: اللي اتحظر مبيعرفش. الرسايل بتتبعت عادي بس عند اللي حاظر بتتخفي وماتتعلّمش مقروءة
+  const blockedAt = c => { const v = ((chatMeta.get(c.id) || {}).blocked || {})[me.uid]; return v ? (typeof v === 'number' ? v : 0) : null; };
   const addTtl = (c, data) => { const t = ((chatMeta.get(c.id) || {}).ttl) || 0; if (t > 0) data.exp = Date.now() + t * 1000; };
 
   async function open(other, name) {
@@ -731,15 +747,19 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
       try { await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name }, info: { [me.uid]: myInfo() } }, { merge: true }), 15000); } catch (e) { if (cur === c) { closeChat(); show('home'); } return fail(e); }
       if (cur !== c) return;
     }
-    if (c.unreadN) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
+    c.bk = blockedAt(c); paintBlk();
+    if (c.unreadN && c.bk == null) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
     { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
     viewStart();
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
       const pr = ms((x.read || {})[other]), dl = ms((x.delivered || {})[other]), ty = (x.typing || {})[other];
       c.viewAt = ms((x.viewing || {})[other]); paintPid(other, x.info);
+      if (!ty && c.typSeen === undefined) c.typSeen = 0;
       if (ty) { const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0; if (c.typSeen === undefined) c.typSeen = tm; else if (tm !== c.typSeen) { c.typSeen = tm; c.typAt = Date.now(); } c.typK = ty.k || ''; }
       subtitle();
+      paintBlk();
+      { const bk = blockedAt(c); if (bk !== c.bk) { c.bk = bk; if (c.n !== undefined && !c.first) draw(); } }
       if (pr !== c.peerRead || dl !== c.delivered) { c.peerRead = pr; c.delivered = dl; draw(); }
     });
     unPres = db.doc('presence/' + other).onSnapshot(d => { if (cur !== c) return; const p = d.data(); if (p && ms(p.seen) !== ms((c.pres || {}).seen)) c.presAt = Date.now(); else if (p && !c.pres) c.presAt = Date.now(); c.pres = p || null; subtitle(); }, () => {});
@@ -753,7 +773,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
       if (cur !== c) return;
       c.docs = s.docs.map(norm); c.st.msgs = c.docs; c.full = s.docs.length >= c.limit;
       draw();
-      if (s.docChanges().some(x => x.type === 'added' && x.doc.data().from === c.other)) markRead();
+      if (blockedAt(c) == null && s.docChanges().some(x => x.type === 'added' && x.doc.data().from === c.other)) markRead();
     }, fail);
   }
 
@@ -776,6 +796,19 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     else if (c.viewAt && Date.now() - c.viewAt < 15000) { t = 'متصل الآن'; cls = 'on'; }
     else if (p && !p.hide && p.seen) { t = lastSeenText(ms(p.seen)); }
     const s = $('psub'); if (s.textContent !== t) s.textContent = t; s.className = cls;
+    paintTyp();
+  }
+  // فقاعة "بيكتب…": 3 نقط بتنط، وبتتحول لرسالة لما توصل
+  function paintTyp() {
+    const c = cur, L = $('mlist'); if (!c) return; let tb = L.querySelector('.tbr:not(.out)');
+    const on = c.typK === 'typing' && Date.now() - c.typAt < 5500;
+    if (on && !tb) {
+      const stick = nearEnd(); tb = document.createElement('div'); tb.className = 'tbr th g'; tb.innerHTML = '<div class="bb"><i></i><i></i><i></i></div>'; L.append(tb);
+      if (stick) requestAnimationFrame(() => toEnd(true));
+    } else if (!on && tb) {
+      const stick = nearEnd(); tb.classList.add('out');
+      setTimeout(() => { tb.remove(); if (stick && cur === c) toEnd(true); }, 230);
+    }
   }
 
   // ---------- رسم الرسايل (تدريجي: العناصر القديمة بتفضل زي ما هي) ----------
@@ -784,7 +817,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     const have = new Set(c.docs.map(m => m.key));
     st.out = st.out.filter(m => !have.has(m.key));
     const clr = CLR[c.id] || 0;
-    const list = c.docs.concat(st.out).filter(m => !HID.has(m.key) && !HID.has(m.id) && !(m.exp && m.exp < Date.now()) && !(clr && m.at.getTime() <= clr)).sort((a, b) => a.at - b.at);
+    const bAt = blockedAt(c), list = c.docs.concat(st.out).filter(m => !(bAt != null && m.from === c.other && m.at.getTime() >= bAt) && !HID.has(m.key) && !HID.has(m.id) && !(m.exp && m.exp < Date.now()) && !(clr && m.at.getTime() <= clr)).sort((a, b) => a.at - b.at);
     c.list = list; c.byKey = new Map(list.map(m => [m.key, m]));
     const stick = c.first || nearEnd(), keep = b.scrollTop;
     // مهم: "آخر رسالة في الشات مبعوتة مني" مش معناها إن فيه رسالة جديدة دلوقتي —
@@ -792,6 +825,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     // اللي يستاهل ينزّل الشات لتحت هو بس رسالة جديدة اتضافت (مش رسالة قديمة اتغيّر فيها حاجة) وهي مني.
     const grew = list.length > c.n, newLastMine = grew && list.length && list[list.length - 1].from === me.uid;
     const fresh = list.slice(c.n).filter(m => m.from !== me.uid && m.kind !== 'call').length;
+    const oldTb = $('mlist').querySelector('.tbr:not(.out)');
     $('mlist').replaceChildren(buildMessages(list, { me: me.uid, peerName: c.name, peerRead: c.peerRead, delivered: c.delivered, unreadN: c.unreadN, hook: c.hook, cache: st.cache }));
     if (c.anchor) { b.scrollTop = b.scrollHeight - c.anchor; c.anchor = 0; c.loadingMore = false; }
     else if (c.first && list.length) {
@@ -800,7 +834,16 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
       c.first = false;
     } else if (stick || newLastMine) { toEnd(); newN = 0; }
     else { b.scrollTop = keep; if (c.n && fresh) newN += fresh; }
+    if (bAt != null) { const sl = document.createElement('div'); sl.className = 'sysln'; sl.textContent = 'تم حظر هذا الشخص'; $('mlist').append(sl); if (stick || newLastMine) toEnd(); }
+    if (oldTb) {
+      const lm = list[list.length - 1];
+      if (grew && lm && lm.from === c.other && lm.kind !== 'call') { c.typK = ''; const bbs = $('mlist').querySelectorAll('.mr.th .bb'); const lb = bbs[bbs.length - 1]; if (lb) { lb.classList.add('morph'); setTimeout(() => lb.classList.remove('morph'), 450); } }
+      else $('mlist').append(oldTb);
+    }
     c.n = list.length; syncDown();
+    paintTyp();
+    if (msel.size) paintMsel();
+    if (rxm) { const r = rowOf(rxm.key); if (r) r.classList.add('rxon'); else closeRx(); }
   }
   function syncDown() {
     const far = !nearEnd();
@@ -835,7 +878,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } };
   // إصلاح "لازم أدوس مرتين": أي ضغطة على مساحة الخانة (مش الأزرار) بتفتح الكيبورد فوراً
   const fld = document.querySelector('.fld');
-  fld.addEventListener('click', e => { if (!e.target.closest('button') && document.activeElement !== text) text.focus(); });
+  fld.addEventListener('click', e => { if (!e.composedPath().some(n => n.tagName === 'BUTTON') && document.activeElement !== text) text.focus(); });
   text.addEventListener('touchend', () => { if (document.activeElement !== text) text.focus(); }, { passive: true });
   $('send').onpointerdown = e => e.preventDefault();
   $('send').onclick = () => text.value.trim() ? send() : startRec();
@@ -847,7 +890,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     if (!t || !cur) return;
     const c = cur;
     // قبل كده النص كان بيتمسح من الخانة قبل ما نعرف إن المحادثة محظورة — فالرسالة كانت بتضيع من غير ما تتبعت
-    if (isBlocked(c)) return toast('مينفعش تبعت: المحادثة دي محظورة');
+    if (isBlocked(c)) return toast(blockedMe(c) ? 'لقد تم حظرك' : 'ألغِ الحظر الأول عشان تبعت');
     const rp = c.reply;
     text.value = ''; fit(); updSend(); c.reply = null; rpBar(); c.lastK = ''; delete DRAFT[c.id]; lsSet('wsDraft', DRAFT);
     const batch = db.batch(), mref = c.ref.collection('messages').doc(), data = { from: me.uid, kind: 'text', text: t, cli: Media.cli(), at: now() };
@@ -926,6 +969,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   const list = $('mlist');
   list.addEventListener('click', e => {
     if (Date.now() - lpAt < 700) return;
+    if (rxm) { closeRx(); if (!e.target.closest('.mr:not(.cl)')) return; }
     if (msel.size) { const row = e.target.closest('.mr:not(.cl)'); if (row && row.dataset.k) toggleMsel(row.dataset.k); return; }
     const rxp = e.target.closest('.rxs'); if (rxp) { const m = cur && cur.byKey.get(rxp.closest('.mr').dataset.k); if (m) rxSheet(m); return; }
     const a = e.target.closest('a[data-u]'); if (a) { e.preventDefault(); return openUrl(a.dataset.u); }
@@ -962,7 +1006,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   let lp = null, lpx = 0, lpy = 0;
   list.addEventListener('pointerdown', e => {
     const row = e.target.closest('.mr:not(.cl)'); if (!row || e.target.closest('.ap,.aw,.as')) return; lpx = e.clientX; lpy = e.clientY;
-    lp = setTimeout(() => { lp = null; const m = cur && cur.byKey.get(row.dataset.k); if (m) { lpAt = Date.now(); toggleMsel(row.dataset.k); msgMenu(m); } }, 480);
+    lp = setTimeout(() => { lp = null; const m = cur && cur.byKey.get(row.dataset.k); if (m) { lpAt = Date.now(); try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} if (!msel.has(m.key)) toggleMsel(m.key); showRx(m, row); } }, 480);
   });
   list.addEventListener('pointermove', e => { if (lp && Math.abs(e.clientX - lpx) + Math.abs(e.clientY - lpy) > 10) { clearTimeout(lp); lp = null; } });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => list.addEventListener(n, () => { if (lp) { clearTimeout(lp); lp = null; } }));
@@ -988,6 +1032,43 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     };
     list.addEventListener('touchend', end, { passive: true }); list.addEventListener('touchcancel', end, { passive: true });
   })();
+
+
+  // ---------- شريط التفاعل (واتساب): بيظهر فوق الرسالة والباقي بيبهت ----------
+  let rxm = null;
+  const rxPill = document.createElement('div'); rxPill.id = 'rxpill'; rxPill.hidden = true; document.querySelector('.mwrap').append(rxPill);
+  const rowOf = k => [...$('mlist').querySelectorAll('.mr')].find(r => r.dataset.k === k);
+  function closeRx() { rxm = null; rxPill.hidden = true; $('cbody').classList.remove('rxmode'); document.querySelectorAll('.mr.rxon').forEach(r => r.classList.remove('rxon')); }
+  function showRx(m, row) {
+    closeRx(); if (!cur || !m.id || m.pending || m.deleted) return;
+    rxm = { key: m.key }; row.classList.add('rxon'); $('cbody').classList.add('rxmode');
+    const mine = (m.react || {})[me.uid];
+    rxPill.innerHTML = ['👍', '❤️', '😂', '😮', '😢', '🙏'].map(x => `<button data-e="${x}"${x === mine ? ' class="on"' : ''}>${x}</button>`).join('') + '<button class="more" data-more="1" aria-label="المزيد">＋</button>';
+    rxPill.hidden = false;
+    const mw = rxPill.parentNode.getBoundingClientRect(), bb = (row.querySelector('.bb') || row).getBoundingClientRect(), pw = rxPill.offsetWidth, ph = rxPill.offsetHeight;
+    let top = bb.top - mw.top - ph - 6; if (top < 4) top = Math.min(bb.bottom - mw.top + 6, mw.height - ph - 4);
+    let left = row.classList.contains('me') ? bb.left - mw.left : bb.right - mw.left - pw;
+    left = Math.max(6, Math.min(left, mw.width - pw - 6));
+    rxPill.style.top = top + 'px'; rxPill.style.left = left + 'px';
+  }
+  const reactWith = (m, e) => { const c = cur; if (!c || !m.id) return; c.ref.collection('messages').doc(m.id).update({ ['react.' + me.uid]: (m.react || {})[me.uid] === e ? FV.delete() : e }).catch(fail); };
+  rxPill.addEventListener('click', e => {
+    e.stopPropagation(); const m = rxm && cur && cur.byKey.get(rxm.key); if (!m) return closeRx();
+    if (e.target.closest('[data-more]')) {
+      const sh = document.createElement('div'); sh.className = 'wlay sheet';
+      sh.innerHTML = '<div class="sh"><i class="gr"></i><div class="rxg" style="max-height:50vh">' + EMOJIS.slice(0, 220).map(x => `<button data-e="${x}">${x}</button>`).join('') + '</div></div>';
+      sh.addEventListener('click', ev => { if (ev.target === sh) return Media.popLayer(); const b = ev.target.closest('[data-e]'); if (b) { Media.popLayer(); reactWith(m, b.dataset.e); clearMsel(); } });
+      return Media.pushLayer(sh);
+    }
+    const b = e.target.closest('[data-e]'); if (!b) return; reactWith(m, b.dataset.e); clearMsel();
+  });
+  $('msgs').addEventListener('scroll', () => { if (rxm) closeRx(); }, { passive: true });
+  $('msgs').addEventListener('click', e => { if (e.target === $('msgs') && rxm) closeRx(); });
+  $('mact').onclick = e => {
+    const b = e.target.closest('[data-a]'); if (!b || !cur) return; const m = cur.byKey.get([...msel][0]); if (!m) return;
+    const id = b.dataset.a; clearMsel();
+    if (id === 'reply') startReply(m); else { const x = WS.msgActions.find(z => 'x:' + z.id === id); if (x) x.run(m, cur); }
+  };
 
   function msgMenu(m) {
     if (!cur) return; const c = cur, mine = m.from === me.uid, canAct = !!m.id && !m.pending && !m.deleted;
@@ -1059,7 +1140,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
       b.set(mref, { from: me.uid, kind: 'loc', text: lat.toFixed(6) + ',' + lng.toFixed(6), cli: Media.cli(), at: now() });
       b.update(c.ref, bump(c, '📍 موقع', 'loc'));
       b.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: mref.id })).catch(fail);
-    }, e => toast(e && e.code === 1 ? 'سمح بالوصول للموقع من إعدادات الموبايل' : 'مقدرتش أحدد موقعك'), { enableHighAccuracy: true, timeout: 12000 });
+    }, e => toast(e && e.code === 1 ? 'محتاج إذن الموقع — دوس على الموقع تاني وهيطلب منك الإذن' : 'مقدرتش أحدد موقعك'), { enableHighAccuracy: true, timeout: 12000 });
   }
   // ---------- إرسال مستند ----------
   const DOC_MAX = 3 * 1024 * 1024;
@@ -1086,7 +1167,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
 
   // ---------- إرسال الوسائط (صور/صوت) ----------
   function queueMedia(c, s) {
-    if (isBlocked(c)) return toast('مينفعش تبعت: المحادثة دي محظورة');
+    if (isBlocked(c)) return toast(blockedMe(c) ? 'لقد تم حظرك' : 'ألغِ الحظر الأول عشان تبعت');
     const key = Media.cli(), m = { key, id: '', cli: key, from: me.uid, at: new Date(), kind: s.kind, text: s.text || '', w: s.w, h: s.h, dur: s.dur, pk: s.pk, mime: s.mime, pending: true, fail: false, react: {}, once: !!s.once, fid: Media.fid(), local: { url: s.url, blob: s.blob }, chat: c };
     if (c.reply) { m.rp = c.reply; c.reply = null; if (cur === c) rpBar(); }
     localMedia.set(key, m.local); if (localMedia.size > 40) localMedia.delete(localMedia.keys().next().value);
@@ -1119,7 +1200,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
         onTick: s => { $('rt').textContent = dur(s); },
         onMax: () => stopRec(true),
       });
-    } catch (e) { return toast(e && e.name === 'NotAllowedError' ? 'اسمح بالميكروفون من إعدادات الموبايل' : 'مش قادر أفتح الميكروفون'); }
+    } catch (e) { return toast(e && e.name === 'NotAllowedError' ? 'محتاج إذن الميكروفون — جرّب تاني وهيطلب منك الإذن' : 'مش قادر أفتح الميكروفون'); }
     $('bar').hidden = true; $('rec').hidden = false; closeEmoji(); typing('rec');
     try { navigator.vibrate && navigator.vibrate(20); } catch (e) {}
     clearInterval(recI); recI = setInterval(() => typing('rec'), 3000);
@@ -1150,14 +1231,53 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
 
   // ---------- الإيموجي ----------
   const EMOJIS = '😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 🤥 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👻 👽 🤖 🙈 🙉 🙊 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💯 💢 💥 💫 💦 💨 🔥 ✨ ⭐ 🌟 🎉 🎊 🎁 🎈 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 💪 👏 🙌 👐 🤲 ✍️ 💅 👀 👁️ 🧠 🫶 🫡 🌹 🌸 🌞 🌙 ☀️ ⚡ ☔ ❄️ 🍕 🍔 🍟 ☕ 🍰 🎂 ⚽ 🏆 🎵 🎧 📱 💻 📷 💡 🔑 🚗 ✈️ 🏠 💊 🩺'.split(' ');
-  EMOJIS.forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { text.setRangeText(e, text.selectionStart, text.selectionEnd, 'end'); fit(); updSend(); }; $('emoji').append(b); });
+  // لوحة إيموجي كبيرة: كل الإيموجي من نطاقات يونيكود، والغير مدعوم على الجهاز بيتشال
+  let emoBuilt = false;
+  function buildEmoji() {
+    if (emoBuilt) return; emoBuilt = true;
+    const P = $('emoji'), seen = new Set(), skip = /^[#*0-9©®]$/u;
+    let ok = () => true;
+    try {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 32; const cx = cv.getContext('2d', { willReadFrequently: true });
+      const sig = ch => { cx.clearRect(0, 0, 32, 32); cx.font = '22px "Noto Color Emoji",system-ui,sans-serif'; cx.textBaseline = 'top'; cx.fillText(ch, 2, 2); const d = cx.getImageData(0, 0, 32, 32).data; let h = 0, n = 0; for (let k = 3; k < d.length; k += 4) { if (d[k]) { n++; h = (h * 31 + k + d[k]) | 0; } } return n ? h : 0; };
+      const bad = new Set([sig('\u{10FFFE}'), sig('\u{FFFF}'), 0]);
+      if (sig('😀') && !bad.has(sig('😀'))) ok = ch => !bad.has(sig(ch));
+    } catch (e) {}
+    const mk = cp => {
+      const ch = String.fromCodePoint(cp);
+      if (!/\p{Emoji}/u.test(ch) || skip.test(ch) || (cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0x1F1E6 && cp <= 0x1F1FF)) return null;
+      return /\p{Emoji_Presentation}/u.test(ch) ? ch : ch + '️';
+    };
+    const G = [
+      ['وجوه', [[0x1F600, 0x1F64F], [0x1F910, 0x1F92F], [0x1F970, 0x1F97F], [0x1FAE0, 0x1FAEF]]],
+      ['ناس وإيدين', [[0x1F440, 0x1F4AB], [0x1F930, 0x1F93F], [0x1F9B0, 0x1F9BF], [0x1F9D0, 0x1F9FF], [0x1FAC0, 0x1FADF], [0x261D, 0x261D], [0x270A, 0x270D]]],
+      ['حيوانات وطبيعة', [[0x1F400, 0x1F43F], [0x1F980, 0x1F9AF], [0x1F300, 0x1F344], [0x1FAB0, 0x1FABF]]],
+      ['أكل وشرب', [[0x1F345, 0x1F37F], [0x1F950, 0x1F96F], [0x1F9C0, 0x1F9CF], [0x2615, 0x2615], [0x1FAD0, 0x1FADF]]],
+      ['نشاطات وسفر', [[0x1F380, 0x1F3FA], [0x1F680, 0x1F6FF], [0x1F3C0, 0x1F3CF], [0x26BD, 0x26BE], [0x26F0, 0x26FA], [0x1F93A, 0x1F94F], [0x1F9E7, 0x1F9FF]]],
+      ['أشياء', [[0x1F4AC, 0x1F4FF], [0x1F500, 0x1F53D], [0x1F550, 0x1F567], [0x1F5A4, 0x1F5FF], [0x1F9A0, 0x1F9AF], [0x1FA70, 0x1FAAF]]],
+      ['رموز', [[0x2600, 0x26FF], [0x2700, 0x27BF], [0x2B00, 0x2BFF], [0x2190, 0x21FF], [0x1F170, 0x1F251], [0x1F7E0, 0x1F7EB], [0x203C, 0x203C], [0x2049, 0x2049], [0x2122, 0x2122], [0x2139, 0x2139], [0x231A, 0x23FF], [0x25AA, 0x25FE], [0x3030, 0x3030], [0x303D, 0x303D], [0x3297, 0x3299]]]
+    ];
+    const frag = document.createDocumentFragment();
+    const add = ch => { const b = document.createElement('button'); b.type = 'button'; b.textContent = ch; b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { text.setRangeText(ch, text.selectionStart, text.selectionEnd, 'end'); fit(); updSend(); }; frag.append(b); };
+    const hd = t => { const h = document.createElement('h5'); h.textContent = t; frag.append(h); };
+    G.forEach(([name, rs]) => {
+      const out = [];
+      rs.forEach(([a, z]) => { for (let cp = a; cp <= z; cp++) { const ch = mk(cp); if (ch && !seen.has(ch)) { seen.add(ch); if (ok(ch)) out.push(ch); } } });
+      if (name === 'وجوه') EMOJIS.forEach(e => { if (!seen.has(e)) { seen.add(e); out.push(e); } });
+      if (out.length) { hd(name); out.forEach(add); }
+    });
+    const FL = 'EG SA AE KW QA BH OM JO LB SY IQ PS YE LY TN DZ MA SD SO MR DJ KM TR IR US GB FR DE IT ES RU CN JP KR IN BR'.split(' ');
+    hd('أعلام'); FL.forEach(c => add(String.fromCodePoint(...[...c].map(x => 0x1F1E6 + x.charCodeAt(0) - 65))));
+    P.replaceChildren(frag);
+  }
   function closeEmoji() { $('emoji').hidden = true; $('emo').innerHTML = svg('emoji'); }
   $('emo').onclick = () => {
-    if ($('emoji').hidden) { text.blur(); $('emoji').hidden = false; $('emo').innerHTML = svg('kbd'); }
+    if ($('emoji').hidden) { text.blur(); buildEmoji(); $('emoji').hidden = false; $('emo').innerHTML = svg('kbd'); }
     else { closeEmoji(); text.focus(); }
   };
 
   function closeChat() {
+    document.body.classList.remove('blkme');
     clearMsel();
     stopViewing();
     unMsgs && unMsgs(); unChat && unChat(); unPres && unPres(); unMsgs = unChat = unPres = null;
@@ -1181,12 +1301,14 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   const App = window.Capacitor?.Plugins?.App;
   App && App.addListener('backButton', () => {
     if (Calls.active()) return toast('أنهي المكالمة الأول');
+    if (document.querySelector('.cprog:not([hidden])')) return;
     if (Media.hasLayer()) Media.popLayer();
     else if (sel.size && !cur) { sel.clear(); paintSel(); }
     else if (!cur && !$('home').hidden && tab === 'chats' && view !== 'main') setView('main');
     else if (rec) stopRec(false);
     else if (!$('hm').hidden) $('hm').hidden = true;
     else if (!$('nm').hidden) $('nm').hidden = true;
+    else if (cur && rxm) closeRx();
     else if (cur && msel.size) clearMsel();
     else if (cur && !$('emoji').hidden) closeEmoji();
     else if (cur) back();
