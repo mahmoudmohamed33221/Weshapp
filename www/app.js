@@ -241,17 +241,25 @@ function start() {
 
   // ---------- حالة الاتصال (متصل الآن / آخر ظهور) ----------
   const hidePres = () => { try { return localStorage.getItem('wsHidePres') === '1'; } catch (e) { return false; } };
-  const paintHidePres = () => { $('hidepres').textContent = hidePres() ? 'مخفي' : 'ظاهر'; };
+  const paintHidePres = () => { $('hidepres').firstChild.textContent = hidePres() ? 'مخفي' : 'ظاهر'; };
   function presWrite(online) {
     if (!me) return;
     if (hidePres()) { db.doc('presence/' + me.uid).set({ online: false, hide: true }, { merge: true }).catch(() => {}); return; }
     db.doc('presence/' + me.uid).set({ online: !!online, hide: false, seen: now() }, { merge: true }).catch(() => {});
   }
-  $('hidepres').onclick = () => { try { localStorage.setItem('wsHidePres', hidePres() ? '0' : '1'); } catch (e) {} paintHidePres(); presWrite(!document.hidden); };
+  $('hidepres').onclick = () => pickSheet('حالة الاتصال وآخر ظهور', [{ v: 0, t: 'ظاهر لكل اللي بكلمهم' }, { v: 1, t: 'مخفي عن الكل' }], hidePres() ? 1 : 0, v => {
+    try { localStorage.setItem('wsHidePres', v ? '1' : '0'); } catch (e) {} paintHidePres(); presWrite(!document.hidden);
+  });
   let presT = null;
   const presStart = () => { presWrite(!document.hidden); clearInterval(presT); presT = setInterval(() => { if (!document.hidden) presWrite(true); }, 50000); };
-  document.addEventListener('visibilitychange', () => { presWrite(!document.hidden); if (!document.hidden && cur) markRead(); });
-  window.addEventListener('pagehide', () => presWrite(false));
+  document.addEventListener('visibilitychange', () => {
+    presWrite(!document.hidden);
+    if (!document.hidden && cur) { markRead(); viewStart(); } else stopViewing();
+  });
+  window.addEventListener('pagehide', () => { presWrite(false); stopViewing(); });
+  // "متصل الآن" بقى معناها فاتح الشات ده بالذات دلوقتي (مش بس فاتح التطبيق على أي شاشة)
+  function viewStart() { const c = cur; if (!c) return; c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); clearInterval(c.viewT); c.viewT = setInterval(() => { if (!document.hidden && cur === c) c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); }, 8000); }
+  function stopViewing() { const c = cur; if (!c) return; clearInterval(c.viewT); c.ref.update({ ['viewing.' + me.uid]: FV.delete() }).catch(() => {}); }
 
   // ---------- الإشعارات (FCM) ----------
   const Push = window.Capacitor?.Plugins?.PushNotifications;
@@ -340,6 +348,14 @@ function start() {
     }).filter(r => !(DEL[r.other] && DEL[r.other] >= r.t));
   }
   const viewTitle = () => view === 'arch' ? 'المؤرشفة' : view === 'lock' ? 'الدردشات المقفولة' : 'Weshapp';
+  // قائمة اختيار منسدلة أنيقة للإعدادات (تفتح شيت صغير فيه الخيارات وعلامة صح على المختار)
+  const pickSheet = (title, options, current, onPick) => {
+    const sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = '<div class="sh"><i class="gr"></i><h4 class="sht">' + esc(title) + '</h4><ul class="rxl pick">' +
+      options.map((o, i) => '<li data-i="' + i + '">' + (o.v === current ? svg('check') : '<i></i>') + '<b>' + esc(o.t) + '</b></li>').join('') + '</ul></div>';
+    sh.addEventListener('click', e => { if (e.target === sh) return Media.popLayer(); const li = e.target.closest('[data-i]'); if (!li) return; Media.popLayer(); onPick(options[+li.dataset.i].v); });
+    Media.pushLayer(sh);
+  };
   const confirmSheet = (title, okLabel, run, bad = true) => {
     const sh = document.createElement('div'); sh.className = 'wlay sheet';
     sh.innerHTML = `<div class="sh"><i class="gr"></i><h4 class="sht">${esc(title)}</h4><div class="ops list"><button data-o="ok" class="${bad ? 'bad' : ''}">${esc(okLabel)}</button><button data-o="no">إلغاء</button></div></div>`;
@@ -420,6 +436,7 @@ function start() {
     $('scnt').textContent = num(sel.size);
     $('smute').innerHTML = svg(a.every(o => MUTE.has(o)) ? 'bell' : 'bellOff');
     $('smute').setAttribute('aria-label', a.every(o => MUTE.has(o)) ? 'إلغاء الكتم' : 'كتم');
+    $('sarch').innerHTML = svg(view === 'arch' ? 'unarchive' : 'archive');
     $('sarch').setAttribute('aria-label', view === 'arch' ? 'إلغاء الأرشفة' : 'أرشفة');
     $('spin').innerHTML = svg('pin'); $('spin').setAttribute('aria-label', a.every(o => PINS.has(o)) ? 'إلغاء التثبيت' : 'تثبيت');
   }
@@ -490,8 +507,10 @@ function start() {
   // رقمي ظاهر لجهات الاتصال ولا لأ
   const hidePhone = () => lsGet('wsHidePhone', 0) === 1;
   const myInfo = () => ({ handle: prof.handle, phone: hidePhone() ? '' : prof.phone });
-  const paintHidePhone = () => { $('hidephone').textContent = hidePhone() ? 'مخفي' : 'ظاهر'; };
-  $('hidephone').onclick = () => { lsSet('wsHidePhone', hidePhone() ? 0 : 1); paintHidePhone(); chatMeta.forEach((_, id) => db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo() }).catch(() => {})); };
+  const paintHidePhone = () => { $('hidephone').firstChild.textContent = hidePhone() ? 'مخفي' : 'ظاهر'; };
+  $('hidephone').onclick = () => pickSheet('إظهار رقمي لجهات الاتصال', [{ v: 0, t: 'ظاهر لمن أبدأ معاه محادثة' }, { v: 1, t: 'مخفي' }], hidePhone() ? 1 : 0, v => {
+    lsSet('wsHidePhone', v); paintHidePhone(); chatMeta.forEach((_, id) => db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo() }).catch(() => {}));
+  });
   $('q').oninput = renderList;
 
   const nSay = t => { $('nst').textContent = t; };
@@ -516,6 +535,16 @@ function start() {
   // ======================================================================
   //  المحادثة
   // ======================================================================
+  // ---------- تحديد عدة رسايل مع بعض (تحويل/حذف جماعي) ----------
+  const msel = new Set();
+  const paintMsel = () => {
+    document.querySelectorAll('#mlist .mr[data-k]').forEach(r => r.classList.toggle('selm', msel.has(r.dataset.k)));
+    const on = msel.size > 0; $('chdh').hidden = on; $('mselbar').hidden = !on;
+    if (on) $('mscnt').textContent = num(msel.size);
+  };
+  const toggleMsel = k => { msel.has(k) ? msel.delete(k) : msel.add(k); paintMsel(); };
+  const clearMsel = () => { msel.clear(); paintMsel(); };
+
   const box = () => $('msgs');
   const nearEnd = () => box().scrollHeight - box().scrollTop - box().clientHeight < 90;
   const toEnd = smooth => box().scrollTo({ top: box().scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
@@ -523,7 +552,7 @@ function start() {
   // تحويل مستند Firestore لرسالة جاهزة للعرض
   const norm = d => {
     const m = d.data({ serverTimestamps: 'estimate' }), key = m.cli || d.id;
-    return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new Date(), kind: m.kind || 'text', text: m.text || '', fid: m.fid, mime: m.mime, w: m.w, h: m.h, dur: m.dur, pk: m.pk, rp: m.rp, deleted: !!m.deleted, react: m.react || {}, cs: m.cs, exp: m.exp, once: !!m.once, opened: m.opened || {}, edited: !!m.edited, fwd: !!m.fwd, pending: d.metadata.hasPendingWrites, local: localMedia.get(m.cli) };
+return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new Date(), kind: m.kind || 'text', text: m.text || '', fid: m.fid, mime: m.mime, w: m.w, h: m.h, dur: m.dur, pk: m.pk, size: m.size, rp: m.rp, deleted: !!m.deleted, react: m.react || {}, cs: m.cs, exp: m.exp, once: !!m.once, opened: m.opened || {}, edited: !!m.edited, fwd: !!m.fwd, pending: d.metadata.hasPendingWrites, local: localMedia.get(m.cli) };
   };
   const lastLabel = (kind, text, d) => kind === 'image' ? '📷 ' + (text || 'صورة') : kind === 'audio' ? '🎤 رسالة صوتية' + (d ? ' (' + dur(d) + ')' : '') : text;
   const bump = (c, last, kind) => ({ last: String(last).slice(0, 80), lastFrom: me.uid, lastAt: now(), lastKind: kind, ['unread.' + c.other]: FV.increment(1), ['typing.' + me.uid]: { k: '', t: Date.now() } });
@@ -551,9 +580,11 @@ function start() {
     }
     if (c.unreadN) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
     { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
+    viewStart();
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
       const pr = ms((x.read || {})[other]), dl = ms((x.delivered || {})[other]), ty = (x.typing || {})[other];
+      c.viewAt = ms((x.viewing || {})[other]);
       if (ty) { const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0; if (c.typSeen === undefined) c.typSeen = tm; else if (tm !== c.typSeen) { c.typSeen = tm; c.typAt = Date.now(); } c.typK = ty.k || ''; }
       subtitle();
       if (pr !== c.peerRead || dl !== c.delivered) { c.peerRead = pr; c.delivered = dl; draw(); }
@@ -584,10 +615,8 @@ function start() {
     if (!cur) return; const c = cur, p = c.pres;
     let t = '', cls = '';
     if (c.typK && Date.now() - c.typAt < 5500) { t = c.typK === 'rec' ? 'بيسجّل رسالة صوتية…' : 'بيكتب الآن…'; cls = 'act'; }
-    else if (p && !p.hide) {
-      if (p.online && Date.now() - c.presAt < 120000) { t = 'متصل الآن'; cls = 'on'; }
-      else if (p.seen) t = lastSeenText(ms(p.seen));
-    }
+    else if (c.viewAt && Date.now() - c.viewAt < 15000) { t = 'متصل الآن'; cls = 'on'; }
+    else if (p && !p.hide && p.seen) { t = lastSeenText(ms(p.seen)); }
     const s = $('psub'); if (s.textContent !== t) s.textContent = t; s.className = cls;
   }
 
@@ -600,14 +629,18 @@ function start() {
     const list = c.docs.concat(st.out).filter(m => !HID.has(m.key) && !HID.has(m.id) && !(m.exp && m.exp < Date.now()) && !(clr && m.at.getTime() <= clr)).sort((a, b) => a.at - b.at);
     c.list = list; c.byKey = new Map(list.map(m => [m.key, m]));
     const stick = c.first || nearEnd(), keep = b.scrollTop;
-    const fresh = list.slice(c.n).filter(m => m.from !== me.uid && m.kind !== 'call').length, lastMine = list.length && list[list.length - 1].from === me.uid;
+    // مهم: "آخر رسالة في الشات مبعوتة مني" مش معناها إن فيه رسالة جديدة دلوقتي —
+    // لو ده كان بيحصل، أي تحديث تافه (ريأكشن، read-receipt...) كان بيرمي الشات لتحت حتى وانت فاتح فوق بتقرا.
+    // اللي يستاهل ينزّل الشات لتحت هو بس رسالة جديدة اتضافت (مش رسالة قديمة اتغيّر فيها حاجة) وهي مني.
+    const grew = list.length > c.n, newLastMine = grew && list.length && list[list.length - 1].from === me.uid;
+    const fresh = list.slice(c.n).filter(m => m.from !== me.uid && m.kind !== 'call').length;
     $('mlist').replaceChildren(buildMessages(list, { me: me.uid, peerName: c.name, peerRead: c.peerRead, delivered: c.delivered, unreadN: c.unreadN, hook: c.hook, cache: st.cache }));
     if (c.anchor) { b.scrollTop = b.scrollHeight - c.anchor; c.anchor = 0; c.loadingMore = false; }
     else if (c.first && list.length) {
       const ud = $('mlist').querySelector('.ud');
       if (ud) b.scrollTop = Math.max(0, ud.offsetTop - 60); else toEnd();
       c.first = false;
-    } else if (stick || lastMine) { toEnd(); newN = 0; }
+    } else if (stick || newLastMine) { toEnd(); newN = 0; }
     else { b.scrollTop = keep; if (c.n && fresh) newN += fresh; }
     c.n = list.length; syncDown();
   }
@@ -629,7 +662,7 @@ function start() {
     const go = !!text.value.trim(), b = $('send');
     b.classList.toggle('go', go); b.dataset.p = ''; b.innerHTML = svg(go ? 'send' : 'mic');
     b.setAttribute('aria-label', go ? 'إرسال' : 'تسجيل صوتي');
-    $('cam').hidden = go;
+    $('cam').classList.toggle('gone', go);   // أنيميشن: الكاميرا بتتزاح وتختفي أول ما تكتب حرف، وترجع لو مسحت الكلام كله
   }
   function typing(k) {
     if (!cur) return; const t = Date.now();
@@ -677,6 +710,50 @@ function start() {
     setTimeout(() => text.focus(), 40);
   }
   $('rpx').onclick = () => { if (cur) cur.reply = null; rpBar(); };
+  $('mx').onclick = clearMsel;
+  $('mfwd').onclick = () => { if (!cur || !msel.size) return; const ks = [...msel]; clearMsel(); forwardMany(cur, ks); };
+  $('mdel').onclick = () => {
+    if (!cur || !msel.size) return; const c = cur, ks = [...msel];
+    const items = c.list.filter(m => ks.includes(m.key));
+    const allMine = items.length && items.every(m => m.from === me.uid && m.id && !m.pending && !m.deleted);
+    const sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = '<div class="sh"><i class="gr"></i><div class="ops list"><button data-o="me">حذف عندي</button>' + (allMine ? '<button data-o="all" class="bad">حذف للجميع</button>' : '') + '<button data-o="no">إلغاء</button></div></div>';
+    sh.addEventListener('click', e => {
+      if (e.target === sh) return Media.popLayer(); const b = e.target.closest('[data-o]'); if (!b) return; Media.popLayer();
+      if (b.dataset.o === 'me') { ks.forEach(hideLocal); clearMsel(); draw(); }
+      else if (b.dataset.o === 'all') { items.forEach(m => c.ref.collection('messages').doc(m.id).update({ deleted: true }).then(() => { sync({ action: 'delmsg', chatId: c.id, msgId: m.id }); if (m.fid) MS.del(c.id, m.fid); }).catch(fail)); clearMsel(); }
+    });
+    Media.pushLayer(sh);
+  };
+  // تحويل عدة رسايل مع بعض لمحادثة تانية
+  async function forwardMany(c, keys) {
+    const items = (c.list || []).filter(m => keys.includes(m.key) && !m.deleted && !m.once && ['text', 'image', 'audio'].includes(m.kind)).sort((a, b) => a.at - b.at);
+    if (!items.length) return;
+    const rows = chats.slice().sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).map(x => { const o = x.members.find(y => y !== me.uid); return { o, n: (x.names || {})[o] || '' }; });
+    const sh = document.createElement('div'); sh.className = 'wlay sheet';
+    sh.innerHTML = '<div class="sh"><i class="gr"></i><h4 class="sht">تحويل ' + num(items.length) + ' ' + (items.length === 1 ? 'رسالة' : 'رسايل') + ' إلى…</h4><ul class="pick">' + rows.map((r, i) => '<li data-i="' + i + '">' + esc(r.n) + '</li>').join('') + '</ul></div>';
+    sh.querySelector('.pick').style.maxHeight = '55vh';
+    sh.addEventListener('click', async e => {
+      if (e.target === sh) return Media.popLayer(); const li = e.target.closest('[data-i]'); if (!li) return;
+      const r = rows[+li.dataset.i]; Media.popLayer();
+      try {
+        const o = r.o, id2 = [me.uid, o].sort().join('_'), ref2 = db.doc('chats/' + id2);
+        if (!chatMeta.has(id2)) await ref2.set({ members: [me.uid, o].sort(), names: { [me.uid]: prof.name, [o]: r.n } }, { merge: true });
+        const t = { id: id2, ref: ref2, other: o, name: r.n };
+        for (const m of items) {
+          if (m.kind === 'text') { const mref = t.ref.collection('messages').doc(), b = db.batch(); b.set(mref, { from: me.uid, cli: Media.cli(), at: now(), kind: 'text', text: m.text, fwd: true }); b.update(t.ref, bump(t, m.text, 'text')); await timeout(b.commit(), 30000); sync({ action: 'msg', chatId: t.id, msgId: mref.id }); }
+          else {
+            const rr = m.local || await MS.get(c.id, m.fid, m.mime), fid = Media.fid();
+            await MS.put(t.id, me.uid, fid, rr.blob);
+            const d = { from: me.uid, cli: Media.cli(), at: now(), kind: m.kind, text: m.text || '', fid, mime: m.mime, fwd: true }; ['w', 'h', 'dur', 'pk'].forEach(k => { if (m[k] != null) d[k] = m[k]; });
+            const mref = t.ref.collection('messages').doc(), b = db.batch(); b.set(mref, d); b.update(t.ref, bump(t, lastLabel(m.kind, m.text, m.dur), m.kind)); await timeout(b.commit(), 30000); sync({ action: 'msg', chatId: t.id, msgId: mref.id });
+          }
+        }
+        toast('اتحوّلت لـ ' + r.n);
+      } catch (x) { fail(x); }
+    });
+    Media.pushLayer(sh);
+  }
   function jumpTo(key) {
     const row = [...$('mlist').querySelectorAll('.mr')].find(r => r.dataset.k === key); if (!row) return toast('الرسالة الأصلية مش موجودة هنا');
     const b = box(); b.scrollTo({ top: Math.max(0, row.offsetTop - b.clientHeight / 3), behavior: 'smooth' });
@@ -687,13 +764,22 @@ function start() {
   const list = $('mlist');
   list.addEventListener('click', e => {
     if (Date.now() - lpAt < 700) return;
+    if (msel.size) { const row = e.target.closest('.mr:not(.cl)'); if (row && row.dataset.k) toggleMsel(row.dataset.k); return; }
     const rxp = e.target.closest('.rxs'); if (rxp) { const m = cur && cur.byKey.get(rxp.closest('.mr').dataset.k); if (m) rxSheet(m); return; }
     const a = e.target.closest('a[data-u]'); if (a) { e.preventDefault(); return openUrl(a.dataset.u); }
     const q = e.target.closest('.rq[data-rid]'); if (q) return jumpTo(q.dataset.rid);
     const oc = e.target.closest('.once'); if (oc) { const m = cur && cur.byKey.get(oc.closest('.mr').dataset.k); if (m) openOnce(m); return; }
     const im = e.target.closest('.im'); if (im) { const img = im.querySelector('img'); if (img && img.classList.contains('ld')) Media.view(img.src); return; }
+    const lc = e.target.closest('.locb'); if (lc) return openUrl('https://www.google.com/maps?q=' + lc.dataset.lat + ',' + lc.dataset.lng);
+    const dc = e.target.closest('.docb'); if (dc) { const m = cur && cur.byKey.get(dc.closest('.mr').dataset.k); if (m) openDoc(m); return; }
     const f = e.target.closest('.failed .tkw'); if (f) { const row = f.closest('.mr'), m = cur && cur.st.out.find(x => x.key === row.dataset.k); if (m) pushMedia(m); }
   });
+  // فتح/تنزيل مستند مُرسَل
+  async function openDoc(m) {
+    const c = cur; if (!c || !m.fid) return;
+    try { const r = await MS.get(c.id, m.fid, m.mime); const a = document.createElement('a'); a.href = r.url; a.download = m.text || 'file'; a.target = '_blank'; document.body.append(a); a.click(); a.remove(); }
+    catch (e) { toast('تعذّر فتح المستند'); }
+  }
   // صورة لمرة واحدة: بتتفتح مرة وتتقفل
   async function openOnce(m) {
     const c = cur; if (!c || (m.opened || {})[me.uid]) return toast('الصورة دي اتفتحت قبل كده');
@@ -714,7 +800,7 @@ function start() {
   let lp = null, lpx = 0, lpy = 0;
   list.addEventListener('pointerdown', e => {
     const row = e.target.closest('.mr:not(.cl)'); if (!row || e.target.closest('.ap,.aw,.as')) return; lpx = e.clientX; lpy = e.clientY;
-    lp = setTimeout(() => { lp = null; const m = cur && cur.byKey.get(row.dataset.k); if (m) { lpAt = Date.now(); msgMenu(m); } }, 480);
+    lp = setTimeout(() => { lp = null; const m = cur && cur.byKey.get(row.dataset.k); if (m) { lpAt = Date.now(); toggleMsel(row.dataset.k); msgMenu(m); } }, 480);
   });
   list.addEventListener('pointermove', e => { if (lp && Math.abs(e.clientX - lpx) + Math.abs(e.clientY - lpy) > 10) { clearTimeout(lp); lp = null; } });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => list.addEventListener(n, () => { if (lp) { clearTimeout(lp); lp = null; } }));
@@ -762,7 +848,7 @@ function start() {
         Media.popLayer(); const o = bo.dataset.o;
         if (o === 'reply') startReply(m);
         else if (o === 'hide') { hideLocal(m.key); draw(); }
-        else if (o === 'del') { c.ref.collection('messages').doc(m.id).update({ deleted: true, text: '', fid: null, rp: FV.delete() }).then(() => { if (m.fid) MS.del(c.id, m.fid); }).catch(fail); }
+        else if (o === 'del') { c.ref.collection('messages').doc(m.id).update({ deleted: true }).then(() => { sync({ action: 'delmsg', chatId: c.id, msgId: m.id }); if (m.fid) MS.del(c.id, m.fid); }).catch(fail); }
       }
     });
     Media.pushLayer(sh);
@@ -785,16 +871,56 @@ function start() {
   $('attach').onclick = () => {
     if (!cur) return;
     const s = document.createElement('div'); s.className = 'wlay sheet';
-    s.innerHTML = `<div class="sh"><i class="gr"></i><div class="ops grid"><button data-o="cam"><span class="oi c">${svg('camera')}</span>الكاميرا</button><button data-o="gal"><span class="oi g">${svg('image')}</span>المعرض</button></div></div>`;
+    s.innerHTML = `<div class="sh"><i class="gr"></i><div class="ops grid">
+      <button data-o="doc"><span class="oi p">${svg('clip')}</span>مستند</button>
+      <button data-o="loc"><span class="oi l">${svg('pin')}</span>الموقع</button>
+      <button data-o="cam"><span class="oi c">${svg('camera')}</span>الكاميرا</button>
+      <button data-o="gal"><span class="oi g">${svg('image')}</span>المعرض</button>
+    </div></div>`;
     s.addEventListener('click', e => {
       if (e.target === s) return Media.popLayer(); const b = e.target.closest('[data-o]'); if (!b) return;
-      Media.popLayer(); setTimeout(() => $(b.dataset.o === 'cam' ? 'fcam' : 'fgal').click(), 60);
+      Media.popLayer();
+      if (b.dataset.o === 'loc') return setTimeout(sendLocation, 60);
+      if (b.dataset.o === 'doc') return setTimeout(() => $('fdoc').click(), 60);
+      setTimeout(() => $(b.dataset.o === 'cam' ? 'fcam' : 'fgal').click(), 60);
     });
     Media.pushLayer(s);
   };
+  // ---------- إرسال موقع حالي ----------
+  function sendLocation() {
+    const c = cur; if (!c) return;
+    if (!navigator.geolocation) return toast('تحديد الموقع مش مدعوم على جهازك');
+    toast('جاري تحديد موقعك…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      const mref = c.ref.collection('messages').doc(), b = db.batch();
+      b.set(mref, { from: me.uid, kind: 'loc', text: lat.toFixed(6) + ',' + lng.toFixed(6), cli: Media.cli(), at: now() });
+      b.update(c.ref, bump(c, '📍 موقع', 'loc'));
+      b.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: mref.id })).catch(fail);
+    }, e => toast(e && e.code === 1 ? 'سمح بالوصول للموقع من إعدادات الموبايل' : 'مقدرتش أحدد موقعك'), { enableHighAccuracy: true, timeout: 12000 });
+  }
+  // ---------- إرسال مستند ----------
+  const DOC_MAX = 3 * 1024 * 1024;
+  $('fdoc').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; const c = cur; if (!f || !c) return;
+    if (f.size > DOC_MAX) return toast('الملف أكبر من 3 م.ب');
+    const fid = Media.fid();
+    try {
+      await MS.put(c.id, me.uid, fid, f);
+      const mref = c.ref.collection('messages').doc(), b = db.batch();
+      b.set(mref, { from: me.uid, kind: 'doc', text: f.name, size: f.size, mime: f.type || 'application/octet-stream', fid, cli: Media.cli(), at: now() });
+      b.update(c.ref, bump(c, '📎 ' + f.name, 'doc'));
+      await timeout(b.commit(), 30000);
+      sync({ action: 'msg', chatId: c.id, msgId: mref.id });
+    } catch (x) { fail(x); }
+  };
   $('cam').onclick = () => { if (cur) $('fcam').click(); };
-  const picked = e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (!cur || !f.length) return; const c = cur; Media.preview(f, (items, cap, once) => items.forEach((it, i) => queueMedia(c, { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: i === 0 ? cap : '', once })), toast); };
-  $('fcam').onchange = picked; $('fgal').onchange = picked;
+  const picked = fromCam => e => {
+    const f = Array.from(e.target.files || []); e.target.value = ''; if (!cur || !f.length) return; const c = cur;
+    Media.preview(f, (items, cap, once) => items.forEach((it, i) => queueMedia(c, { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: i === 0 ? cap : '', once })), toast,
+      fromCam ? { retake: () => $('fcam').click() } : undefined);
+  };
+  $('fcam').onchange = picked(true); $('fgal').onchange = picked(false);
 
   // ---------- إرسال الوسائط (صور/صوت) ----------
   function queueMedia(c, s) {
@@ -870,6 +996,8 @@ function start() {
   };
 
   function closeChat() {
+    clearMsel();
+    stopViewing();
     unMsgs && unMsgs(); unChat && unChat(); unPres && unPres(); unMsgs = unChat = unPres = null;
     if (cur) { clearInterval(cur.subT); if (cur.lastK) { cur.ref.update({ ['typing.' + me.uid]: { k: '', t: Date.now() } }).catch(() => {}); } }
     if (rec) { const r = rec; rec = null; clearInterval(recI); r.stop(false); }
@@ -897,6 +1025,7 @@ function start() {
     else if (rec) stopRec(false);
     else if (!$('hm').hidden) $('hm').hidden = true;
     else if (!$('nm').hidden) $('nm').hidden = true;
+    else if (cur && msel.size) clearMsel();
     else if (cur && !$('emoji').hidden) closeEmoji();
     else if (cur) back();
     else if (!$('home').hidden && tab !== 'chats') setTab('chats');
