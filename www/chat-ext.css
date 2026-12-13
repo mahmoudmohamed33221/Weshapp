@@ -568,3 +568,40 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 
 #blkn{display:none;text-align:center;padding:16px;margin:8px;border-radius:24px;background:var(--in);color:var(--mut);font-size:14.5px}
 .blkme #blkn{display:block}.blkme #bar,.blkme #rec,.blkme #emoji,.blkme #rp{display:none!important}
+
+/* نافذة وسط الشاشة (كلمة السر) */
+.dlg{display:flex;align-items:center;justify-content:center;background:#000a;padding:20px}
+.dlg .dc{width:min(88vw,340px);background:#202c33;border-radius:18px;padding:20px 18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px #000b}
+.dlg h3{margin:0;font-size:17px;line-height:1.6;text-align:center}.dlg p{margin:0;color:var(--mut);font-size:14px;text-align:center;line-height:1.7}
+.dlg .sin{width:100%;box-sizing:border-box}
+.dlg .dce{color:#ff8a8a;min-height:18px;font-size:13px}
+.dcb{display:flex;gap:10px}.dcb button{flex:1;padding:12px;border-radius:12px;background:#ffffff14;color:var(--tx);font-size:15px}.dcb button.ok{background:var(--acc);color:var(--on);font-weight:600}
+
+/* ---------- الإعدادات (على نمط واتساب) ---------- */
+#p-settings.set{padding:0 0 24px;gap:0}
+.setbar{display:flex;gap:4px;padding:8px 10px;direction:ltr}
+.setbar .ib{width:44px;height:44px}.setbar .ib svg{width:24px;height:24px}
+#s-q{margin:0 14px 8px}
+.prof2{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 16px 16px;position:relative}
+.prof2 .av.lg{width:120px;height:120px;margin-top:34px}
+.prof2 .bub{position:absolute;top:2px;background:#202c33;color:#aebac1;font-size:14px;padding:9px 16px;border-radius:18px}
+.prof2 b{font-size:21px;font-weight:600;margin-top:8px}.prof2 span{color:var(--mut);font-size:14px}
+#setlist{display:flex;flex-direction:column}
+.sti{display:flex;align-items:center;gap:16px;padding:15px 20px;text-align:start;background:none;width:100%}
+.sti:active{background:#ffffff0f}
+.sti .sic{width:26px;height:26px;color:var(--mut);flex:none;display:grid;place-items:center}.sti .sic svg{width:26px;height:26px}
+.sti span{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.sti b{font-size:17px;font-weight:500}.sti small{font-size:14px;color:var(--mut)}
+#p-settings #out{margin:18px 20px 0}
+.spage{background:var(--bg);z-index:58;display:flex;flex-direction:column}
+.spage .sph{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;border-bottom:1px solid var(--line)}
+.spage .sph .ib{width:46px;height:46px}.spage .sph b{font-size:20px;font-weight:600}
+.spage .spb{flex:1;overflow:auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:14px}
+.spn{color:var(--mut);font-size:15px;line-height:1.8;margin:0;padding:0 4px}
+.spi{display:flex;align-items:center;width:100%;padding:14px 0;text-align:start;background:none;color:var(--tx)}
+.spi+.spi{border-top:1px solid var(--line)}
+.spi span{display:flex;flex-direction:column;gap:2px}.spi b{font-size:16px;font-weight:500}.spi small{color:var(--mut);font-size:13.5px}
+.mr .bb .tx{font-size:var(--mfs,16px)}
+.sti b,.spi b{color:var(--tx)!important;background:none!important;-webkit-text-fill-color:var(--tx)!important;font-weight:500}
+.sti small,.spi small{font-weight:400!important;color:var(--mut)}
+.dcb{flex-direction:row}.dcb button{width:auto}
