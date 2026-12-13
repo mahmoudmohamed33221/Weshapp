@@ -58,10 +58,10 @@
    <div class="grp">
     <div class="kv"><span>الـID</span><button id="sid" class="ghost"></button></div>
     <div class="kv"><span>الإشعارات</span><span id="pushst">—</span></div>
-    <div class="kv"><span>مزامنة الشيت</span><span id="sync">—</span></div>
+    <div class="kv"><span>مزامنة الرسايل</span><span id="sync">—</span></div>
     <div class="kv"><span>قفل التطبيق (PIN)</span><button id="applock" class="ghost">مقفول</button></div>
-    <div class="kv"><span>حالة الاتصال وآخر ظهور</span><button id="hidepres" class="ghost">ظاهر</button></div>
-    <div class="kv"><span>إظهار رقمي لجهات الاتصال</span><button id="hidephone" class="ghost">ظاهر</button></div>
+    <div class="kv"><span>حالة الاتصال وآخر ظهور</span><button id="hidepres" class="ghost sdd">ظاهر<i data-i="down"></i></button></div>
+    <div class="kv"><span>إظهار رقمي لجهات الاتصال</span><button id="hidephone" class="ghost sdd">ظاهر<i data-i="down"></i></button></div>
    </div>
    <div class="grp">
     <div class="kv col"><span>خلفية المحادثات</span><div class="chips" id="bgs"><button data-b="plain">سادة</button><button data-b="dots">نقط</button><button data-b="waves">موجات</button><button data-b="doodle">رسومات</button></div></div>
@@ -77,7 +77,7 @@
  </nav>
 </section>
 <section id="chat" hidden>
- <header class="chd">
+ <header class="chd" id="chdh">
   <button id="back" class="ib" aria-label="رجوع" data-i="back"></button>
   <div class="av sm" id="pav" data-i="person"></div>
   <div class="who"><b id="peer"></b><small id="psub"></small></div>
@@ -85,6 +85,7 @@
   <button id="call" class="ib" aria-label="مكالمة صوتية" data-i="call"></button>
   <button id="cdots" class="ib" aria-label="المزيد" data-i="dots"></button>
  </header>
+ <header id="mselbar" hidden><button id="mx" class="ib" aria-label="إلغاء التحديد" data-i="back"></button><b id="mscnt">١</b><button id="mfwd" class="ib" aria-label="تحويل" data-i="send"></button><button id="mdel" class="ib" aria-label="حذف" data-i="trash"></button></header>
  <div id="cbody" data-bg="waves">
   <div class="mwrap">
    <div id="msgs"><div id="mlist"></div></div>
@@ -108,7 +109,7 @@
   <div id="emoji" hidden></div>
  </div>
 </section>
-<input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="fgal" accept="image/*" multiple hidden>
+<input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="fgal" accept="image/*" multiple hidden><input type="file" id="fdoc" hidden>
 <div id="nm" class="modal" hidden><div class="card">
  <h3>محادثة جديدة</h3>
  <input id="nin" dir="ltr" autocapitalize="none" autocomplete="off" placeholder="رقم التليفون أو الـID">
