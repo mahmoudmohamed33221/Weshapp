@@ -12,19 +12,19 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 
 /* ---------- هيدر المحادثة ---------- */
 /* الاسم بجنب الصورة على اليمين (مش في نص الهيدر) + أحجام أصغر + أزرار الاتصال أصغر وقريبة من بعض على الشمال */
-.chd{gap:0;padding:5px 2px 5px 0;min-height:54px}
-.chd .ib{width:34px;height:34px}
-.chd .ib svg,.chd .ib i{width:21px;height:21px}
+.chd{gap:0;padding:7px 2px 7px 0;min-height:62px}
+.chd .ib{width:42px;height:42px}
+.chd .ib svg,.chd .ib i{width:26px;height:26px}
 #back{width:30px;height:34px;margin-inline-end:-2px}
 #back svg{width:20px;height:20px}
-.chd .av.sm{width:34px;height:34px;margin:0}.chd .av.sm svg{width:23px;height:23px;margin-top:5px}
+.chd .av.sm{width:42px;height:42px;margin:0}.chd .av.sm svg{width:28px;height:28px;margin-top:6px}
 .chd .av.sm.lt{font-size:17px}
 .who{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;white-space:normal;overflow:hidden;font-weight:400;text-align:start;padding:0 8px 0 4px}
 .who b{display:block;font-size:14.5px;line-height:1.3;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .who small{display:block;min-height:13px;font-size:10.5px;line-height:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .who small:empty{min-height:0}
 #pid{direction:ltr;unicode-bidi:isolate;text-align:left;font-size:10px;opacity:.8}
-#vcall,#call,#cdots{width:32px;margin:0 -1px}
+#vcall,#call,#cdots{width:40px;margin:0}
 .who small.on,.who small.act{color:var(--acc)}
 .who small.act{animation:wsPulse 1.2s ease-in-out infinite}
 @keyframes wsPulse{50%{opacity:.55}}
@@ -518,3 +518,53 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .cprow .inv,.cpn .inv{flex:none;background:#12b8f01f;color:var(--acc);border:1px solid #1fe6a055;padding:7px 16px;border-radius:16px;font-size:13px;font-weight:600}
 .cpn{margin:14px 18px;padding:14px;border-radius:16px;background:var(--card);border:1px solid #ffffff0d;color:var(--mut);font-size:14px;line-height:1.8;text-align:center}
 .cpn .inv{margin-top:8px}
+
+/* مفيش حالة ltr: النص دايماً من اليمين والوقت دايماً شمال */
+.bb.ltr .mt,.mr .bb.ltr .mt{left:10px;right:auto;direction:ltr}
+.tx{display:inline}
+.hint{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);padding:0 32px}
+#p-chats{position:relative}.tx{display:inline}
+
+#emoji{height:46vh;grid-template-columns:repeat(8,1fr);gap:0}
+#emoji button{font-size:29px;height:46px}
+#emoji h5{grid-column:1/-1;margin:10px 6px 4px;font-size:12.5px;color:var(--mut);font-weight:600}
+
+/* شريط التفاعل */
+#rxpill{position:absolute;z-index:6;display:flex;gap:2px;padding:5px 8px;border-radius:30px;background:#233138;box-shadow:0 4px 16px #0009;animation:rxIn .16s ease-out}
+#rxpill[hidden]{display:none!important}
+#rxpill button{background:none;font-size:27px;padding:2px 5px;border-radius:50%;font-family:"Noto Color Emoji","Apple Color Emoji",system-ui,sans-serif}
+#rxpill button.on{background:#ffffff22}
+#rxpill button.more{font-size:20px;color:var(--mut);font-family:system-ui}
+@keyframes rxIn{from{opacity:0;transform:scale(.85) translateY(6px)}}
+.rxmode #mlist .mr{transition:opacity .15s}
+.rxmode #mlist .mr:not(.rxon){opacity:.3}
+#mact{display:flex}
+
+/* فقاعة الكتابة */
+.tbr{display:flex;justify-content:flex-end;margin-top:8px;transform-origin:100% 100%;animation:tbIn .28s cubic-bezier(.2,.9,.3,1.3)}
+.tbr.out{animation:tbOut .22s ease-in forwards}
+.tbr .bb{display:flex;gap:5px;align-items:center;min-width:0;padding:13px 14px;max-width:none}
+.tbr .bb i{width:8px;height:8px;border-radius:50%;background:#9fb0b8;animation:tbDot 1.1s infinite ease-in-out}
+.tbr .bb i:nth-child(2){animation-delay:.15s}.tbr .bb i:nth-child(3){animation-delay:.3s}
+@keyframes tbDot{0%,60%,100%{transform:translateY(0);opacity:.55}30%{transform:translateY(-5px);opacity:1}}
+@keyframes tbIn{from{opacity:0;transform:scale(.4)}}
+@keyframes tbOut{to{opacity:0;transform:scale(.4)}}
+.bb.morph{transform-origin:100% 100%;animation:bbMorph .4s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes bbMorph{from{transform:scale(.45,.6);opacity:.5}}
+
+.sysln{align-self:center;margin:12px 0 4px;padding:5px 14px;border-radius:10px;background:#20272bdd;color:#9ea8ae;font-size:12.5px;direction:rtl}
+
+.cinfo .pidl{font-size:14px;color:var(--mut);margin-top:2px}.cinfo .pidl:empty{display:none}
+.cpick{position:fixed}
+.cprog{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#0b141aee}
+.cprog[hidden]{display:none!important}
+.cpc{width:min(78vw,300px);padding:22px 18px;border-radius:16px;background:#202c33;box-shadow:0 8px 30px #000a;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.cpc .spin{width:34px;height:34px;border-radius:50%;border:3px solid #ffffff22;border-top-color:var(--acc);animation:cpS .8s linear infinite}
+@keyframes cpS{to{transform:rotate(360deg)}}
+.cpc p{margin:0;font-size:14px;color:#dfe6ea}.cpc small{font-size:11.5px;color:var(--mut)}
+.cpc .bar{width:100%;height:6px;border-radius:3px;background:#ffffff1a;overflow:hidden}.cpc .bar i{display:block;height:100%;width:4%;background:var(--acc);transition:width .2s}
+/* رسالة قصيرة (نقطة/حرف): الوقت جنبها مش تحتها */
+.mr.me .bb{min-width:112px}.mr.th .bb{min-width:88px}
+
+#blkn{display:none;text-align:center;padding:16px;margin:8px;border-radius:24px;background:var(--in);color:var(--mut);font-size:14.5px}
+.blkme #blkn{display:block}.blkme #bar,.blkme #rec,.blkme #emoji,.blkme #rp{display:none!important}
