@@ -128,10 +128,13 @@ i{font-style:normal}
 .danger{background:#241619;color:#ff8f8f;border:0;border-radius:20px;padding:15px}
 
 /* -- شاشة المحادثة -- */
-.chd{display:flex;align-items:center;gap:2px;padding:10px 6px;min-height:76px;background:var(--bg)}
+.chd{display:flex;align-items:center;gap:2px;padding:8px 6px;min-height:64px;background:var(--bg)}
 .chd .ib{width:44px;height:44px}
 #back svg{transform:scaleX(-1)}
-.who{flex:1;min-width:0;font-size:20px;font-weight:600;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chd .av.sm{width:38px;height:38px}.chd .av.sm svg{width:26px;height:26px;margin-top:5px}
+.who{flex:1;min-width:0;font-size:16px;font-weight:600;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;flex-direction:column;align-items:center;text-align:center}
+.who b{font-size:16px;line-height:1.25}
+.who small{font-weight:400;font-size:12px;color:var(--mut)}
 #cbody{flex:1;min-height:0;display:flex;flex-direction:column;background-color:var(--bg)}
 #cbody[data-bg=plain]{background-image:linear-gradient(180deg,#0a1014,#0c171b)}
 #cbody[data-bg=dots]{background-image:url(bg-dots.svg);background-size:26px}
@@ -139,7 +142,7 @@ i{font-style:normal}
 #cbody[data-bg=doodle]{background-image:url(chat-bg.svg);background-size:400px}
 .mwrap{flex:1;min-height:0;position:relative}
 #msgs{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:6px 8px;display:flex;flex-direction:column;overscroll-behavior:contain}
-#mlist{margin-top:auto;direction:ltr}
+#mlist{min-height:100%;direction:ltr;display:flex;flex-direction:column;justify-content:flex-end}
 .dp{display:flex;justify-content:center;margin:10px 0 6px;position:sticky;top:2px;z-index:1}
 .dp span{background:var(--in);color:#9ea8ae;font-size:12.5px;padding:5px 12px;border-radius:8px;box-shadow:0 1px .5px #0004}
 .ud{background:#20272bdd;color:#9ea8ae;font-size:12.5px;text-align:center;padding:5px 8px;margin:10px -8px 6px}
@@ -155,7 +158,7 @@ i{font-style:normal}
 .me.g .bb::before,.th.g .bb::before{content:"";position:absolute;top:0;width:9px;height:13px}
 .me.g .bb::before{left:-8px;background:var(--out);clip-path:polygon(0 0,100% 0,100% 100%)}
 .th.g .bb::before{right:-8px;background:var(--in);clip-path:polygon(0 0,100% 0,0 100%)}
-.tx{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.tx{white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}
 .tx::after{content:"";display:inline-block;width:60px;height:1px}
 .me .tx::after{width:84px}
 .bb.ltr .tx::after{width:58px}
