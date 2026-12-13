@@ -86,7 +86,9 @@
       if (kind === 'video') { ui.lv.srcObject = ls; ui.lv.play && ui.lv.play().catch(() => {}); }
       return true;
     } catch (e) {
-      O.toast(e && e.name === 'NotAllowedError' ? 'اسمح بالميكروفون' + (kind === 'video' ? ' والكاميرا' : '') + ' من إعدادات الموبايل' : 'مقدرتش أفتح الميكروفون/الكاميرا');
+      O.toast(e && e.name === 'NotAllowedError' ? 'اسمح بالميكروفون' + (kind === 'video' ? ' والكاميرا' : '') + ' من إعدادات الموبايل'
+        : e && e.name === 'NotReadableError' ? 'الميكروفون مشغول بتطبيق تاني (لو بتجرّب بحسابين على نفس التليفون المكالمة مش هتنفع، جرّب من تليفونين)'
+        : 'مقدرتش أفتح الميكروفون/الكاميرا');
       return false;
     }
   }
