@@ -14,6 +14,10 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import org.json.JSONObject;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.List;
 import java.util.Map;
 
@@ -47,13 +51,59 @@ public class WsMessagingService extends FirebaseMessagingService {
                 ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID);
                 return;
             }
+            if ("ack".equals(type)) {          // رسالة صامتة: "الرسالة وصلت للتليفون" -> نبلّغ السيرفر عشان المرسل يشوف علامتين صح رصاصي حتى والتطبيق مقفول
+                ack(d);
+                return;
+            }
             if ("call".equals(type) && "1".equals(d.get("ring"))) {
-                if (!foreground()) ring(d);
+                if (!foreground()) { ring(d); ack(d); }   // ack هنا = "التليفون بيرن" -> المتصل يشوف "جاري الرنين" بدل "جاري الاتصال"
                 return;
             }
         } catch (Throwable ignored) { }
         super.onMessageReceived(msg);
         plugin("sendRemoteMessage", RemoteMessage.class, msg);
+    }
+
+    /**
+     * تأكيد استلام من الجهاز للسيرفر (Apps Script). التوقيع (as) بيطلع من السيرفر نفسه ومربوط بالمستلم والرسالة،
+     * فمفيش حد يقدر يزوّر "وصلت" لرسالة مش بتاعته. مفيش أي بيانات حساسة بتتبعت.
+     * بيتنفّذ في thread منفصل بمهلة قصيرة عشان ميعطّلش الخدمة.
+     */
+    private void ack(final Map<String, String> d) {
+        final String url = d.get("aurl");
+        if (url == null || !(url.startsWith("https://script.google.com/") || url.startsWith("https://script.googleusercontent.com/"))) return;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection c = null;
+                try {
+                    JSONObject j = new JSONObject();
+                    j.put("action", "ack");
+                    j.put("kind", d.get("ak"));
+                    j.put("a", d.get("aa") == null ? "" : d.get("aa"));
+                    j.put("b", d.get("ab") == null ? "" : d.get("ab"));
+                    j.put("uid", d.get("au"));
+                    j.put("sig", d.get("as"));
+                    byte[] body = j.toString().getBytes("UTF-8");
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setInstanceFollowRedirects(false);   // السكربت بينفّذ الطلب أول ما يوصل؛ الـredirect بعده للرد بس
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "text/plain;charset=utf-8");
+                    c.setFixedLengthStreamingMode(body.length);
+                    OutputStream os = c.getOutputStream();
+                    os.write(body);
+                    os.close();
+                    c.getResponseCode();
+                } catch (Throwable ignored) {
+                } finally {
+                    if (c != null) try { c.disconnect(); } catch (Throwable ignored) { }
+                }
+            }
+        });
+        t.start();
+        try { t.join(10000); } catch (InterruptedException ignored) { }
     }
 
     private boolean foreground() {
