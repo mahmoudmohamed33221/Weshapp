@@ -69,6 +69,10 @@ function doPost(e) {
     }
     lock.waitLock(20000); locked = true;
     if (body.action === 'register') return json_(registerUser_(tok, body.pwHash));
+    // رسالة اتعدّلت: نلوّن صف الرسالة في الشيت بلبني فاتح ونكتب "القديمة ← الجديدة"، والرسالة الأصلية تفضل موجودة في الشيت زي ما هي حتى بعد الحذف أو التعديل
+    if (body.action === 'editmsg') return json_(editMessage_(tok, String(body.chatId), String(body.msgId)));
+    // رسالة اتمسحت للجميع: بنلوّن صفها بالبينك في الشيت بس، من غير ما نمسح أو نغيّر محتواها
+    if (body.action === 'delmsg') return json_(deleteMessage_(tok, String(body.chatId), String(body.msgId)));
     throw new Error('unknown action');
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -153,6 +157,8 @@ function msgLabel_(msg) {
   if (msg.deleted) return 'تم حذف هذه الرسالة';
   if (msg.kind === 'image') return '📷 ' + (msg.text || 'صورة');
   if (msg.kind === 'audio') return '🎤 رسالة صوتية';
+  if (msg.kind === 'doc') return '📎 ' + (msg.text || 'مستند');
+  if (msg.kind === 'loc') return '📍 موقع: ' + (msg.text || '');
   if (msg.kind === 'call') return '📞 مكالمة';
   return String(msg.text || '');
 }
@@ -173,6 +179,51 @@ function logMessage_(tok, chatId, msgId) {
   if (me) written += appendMsg_(ss, me.tab, [when, 'مُرسَلة', peer ? peer.handle : '?', peer ? peer.name : (chat.names || {})[other] || '', text, msgId]);
   if (peer) written += appendMsg_(ss, peer.tab, [when, 'مستلمة', me.handle, me.name, text, msgId]);
   return { ok: true, written: written };
+}
+
+/** رسالة اتعدّلت: بتفضل في الشيت كـ"القديمة ← الجديدة" بخلفية لبني فاتح (مش بتتمسح ولا تتستبدل). */
+function editMessage_(tok, chatId, msgId) {
+  const uid = uidFromToken_(tok);
+  const msg = getDoc_('chats/' + chatId + '/messages/' + msgId, tok);
+  if (!msg || msg.from !== uid) throw new Error('not your message');
+  const chat = getDoc_('chats/' + chatId, tok);
+  const other = (chat.members || []).filter(function (m) { return m !== uid; })[0];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const idx = indexSheet_(ss);
+  const me = userInfo_(idx, uid), peer = other ? userInfo_(idx, other) : null;
+  const oldT = String(msg.prevText || ''), newT = String(msg.text || '');
+  const label = (oldT ? oldT + ' ← ' + newT : newT).slice(0, 5000);
+  let n = 0;
+  if (me) n += recolorRow_(ss, me.tab, msgId, label, '#e8e6ff');
+  if (peer) n += recolorRow_(ss, peer.tab, msgId, label, '#e8e6ff');
+  return { ok: true, updated: n };
+}
+
+/** رسالة اتمسحت للجميع: بتفضل في الشيت بنفس محتواها زي ما هي، وبس بتتلوّن بينك عشان تبين إنها اتمسحت من التطبيق. */
+function deleteMessage_(tok, chatId, msgId) {
+  const uid = uidFromToken_(tok);
+  const msg = getDoc_('chats/' + chatId + '/messages/' + msgId, tok);
+  if (!msg || msg.from !== uid) throw new Error('not your message');
+  const chat = getDoc_('chats/' + chatId, tok);
+  const other = (chat.members || []).filter(function (m) { return m !== uid; })[0];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const idx = indexSheet_(ss);
+  const me = userInfo_(idx, uid), peer = other ? userInfo_(idx, other) : null;
+  let n = 0;
+  if (me) n += recolorRow_(ss, me.tab, msgId, null, '#ffd6d6');
+  if (peer) n += recolorRow_(ss, peer.tab, msgId, null, '#ffd6d6');
+  return { ok: true, updated: n };
+}
+
+/** بيلوّن صف رسالة بالـmsgId جوه ورقة مستخدم، واختياريًا بيغيّر نص خانة "الرسالة" (newLabel=null يسيبها زي ما هي). */
+function recolorRow_(ss, tabName, msgId, newLabel, color) {
+  const sh = ss.getSheetByName(tabName);
+  if (!sh) return 0;
+  const row = findRow_(sh, MSG_HEADERS.length, msgId, MSG_FIRST_ROW);
+  if (!row) return 0;
+  if (newLabel != null) sh.getRange(row, 5).setValue(newLabel);
+  sh.getRange(row, 1, 1, MSG_HEADERS.length).setBackground(color);
+  return 1;
 }
 
 function appendMsg_(ss, tabName, rowValues) {
