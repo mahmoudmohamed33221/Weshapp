@@ -11,10 +11,20 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 @media print{body{display:none!important}}
 
 /* ---------- هيدر المحادثة ---------- */
-.who{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;white-space:normal;overflow:hidden;font-weight:400;text-align:center}
-.who b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.who small{display:block;min-height:15px;font-size:11.5px;line-height:15px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.chd .av.sm{width:36px;height:36px}.chd .av.sm svg{width:24px;height:24px;margin-top:5px}
+/* الاسم بجنب الصورة على اليمين (مش في نص الهيدر) + أحجام أصغر + أزرار الاتصال أصغر وقريبة من بعض على الشمال */
+.chd{gap:0;padding:5px 2px 5px 0;min-height:54px}
+.chd .ib{width:34px;height:34px}
+.chd .ib svg,.chd .ib i{width:21px;height:21px}
+#back{width:30px;height:34px;margin-inline-end:-2px}
+#back svg{width:20px;height:20px}
+.chd .av.sm{width:34px;height:34px;margin:0}.chd .av.sm svg{width:23px;height:23px;margin-top:5px}
+.chd .av.sm.lt{font-size:17px}
+.who{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;white-space:normal;overflow:hidden;font-weight:400;text-align:start;padding:0 8px 0 4px}
+.who b{display:block;font-size:14.5px;line-height:1.3;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.who small{display:block;min-height:13px;font-size:10.5px;line-height:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.who small:empty{min-height:0}
+#pid{direction:ltr;unicode-bidi:isolate;text-align:left;font-size:10px;opacity:.8}
+#vcall,#call,#cdots{width:32px;margin:0 -1px}
 .who small.on,.who small.act{color:var(--acc)}
 .who small.act{animation:wsPulse 1.2s ease-in-out infinite}
 @keyframes wsPulse{50%{opacity:.55}}
@@ -483,3 +493,28 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 
 /* ---------- 11) حماية إضافية: ضمان إن أي عنصر عليه display ثابت بالـID يختفي فعلاً لما يتحط عليه hidden ---------- */
 #busy[hidden],#dcnt[hidden],#down[hidden],#menu[hidden],#nbadge[hidden],#extra[hidden]{display:none!important}
+
+/* ---------- "متصل الآن" في قائمة المحادثات (على الشمال، بس لو الطرف التاني جوه الشات) ---------- */
+.lv{flex:none;font-size:12px;font-weight:600;color:var(--acc);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.lv::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.lv[hidden]{display:none}
+
+/* ---------- شاشة جهات الاتصال (محادثة جديدة) ---------- */
+.cpick{background:var(--glow),var(--bg);z-index:55;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.cpick .cph{display:flex;align-items:center;gap:4px;padding:8px 6px 2px}
+.cpick .cx svg{transform:scaleX(-1)}
+.cpick .cpt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cpick .cpt b{font-size:19px;font-weight:700}
+.cpick .cps{display:block;min-height:15px;color:var(--mut);font-size:12px}
+.cpick .search{margin:6px 14px 8px}
+.cpick .cpb{flex:1;min-height:0;overflow-y:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+.cpm{display:flex;align-items:center;gap:14px;width:100%;background:none;color:var(--tx);border-radius:0;padding:12px 16px;text-align:right;font-weight:400}
+.cpm>svg{width:46px;height:46px;padding:11px;border-radius:50%;background:var(--grad);color:var(--on);flex:none}
+.cpm span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cpm b{font-size:17px;font-weight:600}
+.cpm small{color:var(--mut);font-size:13px}
+.cph2{color:var(--acc);font-size:13.5px;font-weight:600;padding:16px 18px 4px;letter-spacing:.2px}
+.cprow .pv>span{direction:ltr;text-align:right}
+.cprow .inv,.cpn .inv{flex:none;background:#12b8f01f;color:var(--acc);border:1px solid #1fe6a055;padding:7px 16px;border-radius:16px;font-size:13px;font-weight:600}
+.cpn{margin:14px 18px;padding:14px;border-radius:16px;background:var(--card);border:1px solid #ffffff0d;color:var(--mut);font-size:14px;line-height:1.8;text-align:center}
+.cpn .inv{margin-top:8px}
