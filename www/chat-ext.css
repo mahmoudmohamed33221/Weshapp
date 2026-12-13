@@ -11,9 +11,10 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 @media print{body{display:none!important}}
 
 /* ---------- هيدر المحادثة ---------- */
-.who{display:flex;flex-direction:column;justify-content:center;gap:1px;white-space:normal;overflow:hidden;font-weight:400}
-.who b{display:block;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who small{display:block;min-height:16px;font-size:12.5px;line-height:16px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;white-space:normal;overflow:hidden;font-weight:400;text-align:center}
+.who b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.who small{display:block;min-height:15px;font-size:11.5px;line-height:15px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chd .av.sm{width:36px;height:36px}.chd .av.sm svg{width:24px;height:24px;margin-top:5px}
 .who small.on,.who small.act{color:var(--acc)}
 .who small.act{animation:wsPulse 1.2s ease-in-out infinite}
 @keyframes wsPulse{50%{opacity:.55}}
@@ -43,7 +44,9 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .rq span{display:block;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
 .mr.hl .bb{animation:wsHl 1.4s}
 @keyframes wsHl{0%,55%{box-shadow:0 0 0 3px var(--acc)}}
-.rxs{position:absolute;bottom:-19px;inset-inline-end:8px;display:flex;gap:4px;padding:1px 7px;background:var(--in);border:1px solid #ffffff1c;border-radius:12px;font-size:13px;z-index:1;color:var(--tx)}
+.rxs{position:absolute;bottom:-19px;display:flex;gap:4px;padding:1px 7px;background:var(--in);border:1px solid #ffffff1c;border-radius:12px;font-size:13px;z-index:1;color:var(--tx)}
+.me .rxs{left:8px;right:auto}
+.th .rxs{right:8px;left:auto}
 .mr.hasrx{margin-bottom:22px}
 .bb.del{opacity:.72}
 .bb.del .tx{font-style:italic;display:inline-flex;gap:6px;align-items:center}
@@ -122,6 +125,7 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .vs img{max-width:100%;max-height:100%;will-change:transform}
 .prev{background:#0a1418;display:flex;flex-direction:column;z-index:50}
 .prev .ph{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;font-size:18px}
+.prev .ph b{flex:1;text-align:center}
 .prev .pm{flex:1;min-height:0;display:grid;place-items:center;padding:10px}
 .prev .pm img{max-width:100%;max-height:100%;border-radius:12px;object-fit:contain}
 .prev .pt{display:flex;gap:8px;padding:8px 12px;overflow-x:auto}
@@ -341,7 +345,6 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 .rxs,.rxs span,.rxr button,#emoji button,.rxg button{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Twemoji Mozilla","Samsung Color Emoji",system-ui,sans-serif;font-variant-emoji:emoji}
 .rxs{z-index:3;background:#1d333b;border:1px solid #ffffff30;color:#fff;-webkit-text-fill-color:#fff;box-shadow:0 2px 6px #0007;cursor:pointer;pointer-events:auto;line-height:1.35;font-size:14px;padding:1px 8px}
 .rxs span{-webkit-text-fill-color:initial;color:#fff}
-.me .rxs{inset-inline-end:auto;inset-inline-start:8px}
 .mr.hasrx{margin-bottom:24px}
 .rxg{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-height:34vh;overflow:auto;padding:6px 0}
 .rxg button{background:none;font-size:26px;padding:4px 0;border-radius:10px}
@@ -442,3 +445,41 @@ html.ws-lock::before{content:"Weshapp";visibility:visible;position:fixed;inset:0
 
 /* طبقات: القوائم السفلية فوق صفحة البيانات، وعارض الصور فوق الكل، وقفل الـPIN فوق كل حاجة */
 .sheet{z-index:80}.view{z-index:90}.alock{z-index:120}
+
+/* ---------- 6) تحديد عدة رسايل جوه الشات (تحويل/حذف جماعي) ---------- */
+#mselbar{display:flex;align-items:center;gap:2px;padding:8px 6px;min-height:64px;background:var(--bg)}
+#mselbar[hidden]{display:none!important}
+#mselbar b{flex:1;font-size:20px;font-weight:600;padding:0 10px}
+#mx svg{transform:scaleX(-1)}
+.mr.selm{background:#1fe6a01a;margin-inline:-8px;padding-inline:8px;border-radius:10px}
+
+/* ---------- 7) إعدادات بشكل عصري (قائمة اختيار بدل زرار نص عادي) ---------- */
+.kv button.sdd{display:flex;align-items:center;gap:4px}
+.kv button.sdd svg{width:16px;height:16px;color:var(--mut)}
+.rxl.pick li{cursor:pointer}
+.rxl.pick li svg{width:20px;height:20px;color:var(--acc);flex:none}
+.rxl.pick li i{width:20px;flex:none}
+
+/* ---------- 8) أنيميشن اختفاء/ظهور زرار الكاميرا جنب الكتابة ---------- */
+.fld .ib{transition:width .18s ease,opacity .18s ease,margin .18s ease,transform .18s ease}
+.fld .ib.gone{width:0;min-width:0;opacity:0;transform:scale(.3);pointer-events:none}
+
+/* ---------- 9) مستند + موقع ---------- */
+.docb{display:flex;align-items:center;gap:10px;min-width:220px;cursor:pointer}
+.dci{width:40px;height:40px;border-radius:50%;background:#ffffff1c;display:grid;place-items:center;flex:none}
+.dci svg{width:20px;height:20px}
+.dcb{min-width:0;display:flex;flex-direction:column;gap:2px}
+.dcb b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.dcb small{color:var(--mut);font-size:12px}
+.me .dcb small{color:#ffffffb3}
+.lcv{display:flex;align-items:center;gap:8px;min-width:150px;padding:4px 2px;cursor:pointer}
+.lcv svg{width:26px;height:26px;color:#ff6b6b}
+.lcv span{font-size:15px}
+.oi.p{background:linear-gradient(135deg,#7c5cff,#b388ff)}
+.oi.l{background:linear-gradient(135deg,#ff6b6b,#ff9472)}
+
+/* ---------- 10) إصلاح: لوحة الإيموجي كانت ظاهرة طول الوقت (قاعدة #emoji{display:grid} كانت بتكسر خاصية hidden) ---------- */
+#emoji[hidden]{display:none!important}
+
+/* ---------- 11) حماية إضافية: ضمان إن أي عنصر عليه display ثابت بالـID يختفي فعلاً لما يتحط عليه hidden ---------- */
+#busy[hidden],#dcnt[hidden],#down[hidden],#menu[hidden],#nbadge[hidden],#extra[hidden]{display:none!important}
