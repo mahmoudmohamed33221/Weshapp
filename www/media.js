@@ -218,10 +218,13 @@
 
   // ---------- معاينة الصور قبل الإرسال (مع تعليق) ----------
   // onSend(items:[{blob,w,h,url}], caption)
-  Media.preview = (files, onSend, toast) => {
+  Media.preview = (files, onSend, toast, opts) => {
+    opts = opts || {};
     const arr = Array.from(files || []).slice(0, 6).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name || ''));
     if (!arr.length) { toast && toast('اختار صورة'); return; }
-    const pv = el_('div', 'wlay prev', `<div class="ph"><button class="vc" data-p="x" aria-label="إلغاء">${ico('close')}</button><b>معاينة</b></div><div class="pm"><div class="spin big"></div></div><div class="pt" hidden></div><div class="pb"><div class="pin"><textarea rows="1" placeholder="أضف تعليقاً…" maxlength="300"></textarea></div><button class="onceb" data-p="o" aria-label="مرة واحدة">①</button><button class="sendb go" data-p="s" aria-label="إرسال" disabled>${ico('send')}</button></div>`);
+    // زرار "إعادة التقاط" (رجوع للكاميرا) بيظهر بس لو الصورة جاية من تصوير مباشر: X تبقى على الشمال وزرار الرجوع على اليمين
+    const retakeBtn = opts.retake ? `<button class="vc" data-p="rt" aria-label="إعادة التصوير">${ico('back')}</button>` : '';
+    const pv = el_('div', 'wlay prev', `<div class="ph">${retakeBtn}<b>معاينة</b><button class="vc" data-p="x" aria-label="إلغاء">${ico('close')}</button></div><div class="pm"><div class="spin big"></div></div><div class="pt" hidden></div><div class="pb"><div class="pin"><textarea rows="1" placeholder="أضف تعليقاً…" maxlength="300"></textarea></div><button class="onceb" data-p="o" aria-label="مرة واحدة">①</button><button class="sendb go" data-p="s" aria-label="إرسال" disabled>${ico('send')}</button></div>`);
     let once = false;
     let items = [], cur = 0; const pm = pv.querySelector('.pm'), pt = pv.querySelector('.pt'), sb = pv.querySelector('[data-p="s"]');
     const draw = () => {
@@ -235,6 +238,7 @@
       const t = e.target.closest('[data-i]'); if (t) { cur = +t.dataset.i; draw(); return; }
       const p = e.target.closest('[data-p]'); if (!p) return;
       if (p.dataset.p === 'x') { Media.popLayer(); return; }
+      if (p.dataset.p === 'rt') { Media.popLayer(); opts.retake(); return; }
       if (p.dataset.p === 'o') { once = !once; p.classList.toggle('on', once); if (toast) toast(once ? 'هتتبعت لمرة واحدة بس' : 'صورة عادية'); return; }
       if (!items.length) return;
       const cap = pv.querySelector('textarea').value.trim(), list = items.slice(); items = []; Media.popLayer(); onSend(list, cap, once);
