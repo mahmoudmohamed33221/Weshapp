@@ -47,13 +47,14 @@ jobs:
       - name: Permissions (camera, mic, calls) + native lockdown
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          for P in CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS VIBRATE WAKE_LOCK; do
+          for P in CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS VIBRATE WAKE_LOCK READ_CONTACTS; do
             grep -q "android.permission.$P\"" $M || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" $M
           done
           grep -q "android.hardware.camera" $M || sed -i 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application#' $M
           sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $M
           cp android-native/MainActivity.java android/app/src/main/java/com/mgaper/weshapp/MainActivity.java
           cp android-native/WsMessagingService.java android/app/src/main/java/com/mgaper/weshapp/WsMessagingService.java
+          cp android-native/WsContactsPlugin.java android/app/src/main/java/com/mgaper/weshapp/WsContactsPlugin.java
           grep -q "USE_FULL_SCREEN_INTENT" $M || sed -i 's#<application#<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <application#' $M
           grep -q "WsMessagingService" $M || sed -i 's#</application>#    <service android:name=".WsMessagingService" android:exported="false"><intent-filter android:priority="100"><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>\n    </application>#' $M
           sed -i '0,/^dependencies {/s##dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.0"#' android/app/build.gradle
