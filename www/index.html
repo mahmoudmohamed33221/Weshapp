@@ -85,14 +85,15 @@
   <button id="call" class="ib" aria-label="مكالمة صوتية" data-i="call"></button>
   <button id="cdots" class="ib" aria-label="المزيد" data-i="dots"></button>
  </header>
- <header id="mselbar" hidden><button id="mx" class="ib" aria-label="إلغاء التحديد" data-i="back"></button><b id="mscnt">١</b><button id="mfwd" class="ib" aria-label="تحويل" data-i="send"></button><button id="mdel" class="ib" aria-label="حذف" data-i="trash"></button></header>
+ <header id="mselbar" hidden><button id="mx" class="ib" aria-label="إلغاء التحديد" data-i="back"></button><b id="mscnt">١</b><span id="mact"></span><button id="mfwd" class="ib" aria-label="تحويل" data-i="send"></button><button id="mdel" class="ib" aria-label="حذف" data-i="trash"></button></header>
  <div id="cbody" data-bg="waves">
   <div class="mwrap">
    <div id="msgs"><div id="mlist"></div></div>
    <button id="down" aria-label="آخر الرسائل" hidden><i data-i="down"></i><b id="dcnt" hidden></b></button>
   </div>
   <div id="rp" hidden><div class="rq"></div><button id="rpx" class="ib" aria-label="إلغاء الرد" data-i="close"></button></div>
-  <footer id="bar">
+  <div id="blkn">لقد تم حظرك</div>
+<footer id="bar">
    <div class="fld">
     <button id="emo" class="ib" aria-label="إيموجي" data-i="emoji"></button>
     <textarea id="text" rows="1" placeholder="مراسلة" maxlength="5000" enterkeyhint="enter" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
