@@ -7,7 +7,9 @@
   var stop = function (e) { try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {} return false; };
 
   // 1) أحداث النسخ والقائمة والسحب والتحديد (التحديد مسموح جوه خانات الكتابة بس)
-  ['copy', 'cut', 'dragstart', 'drop'].forEach(function (n) { document.addEventListener(n, stop, true); });
+  // النسخ/القص مسموحين جوه خانات الكتابة (زي خانة الرسالة) عشان المستخدم يقدر ينسخ كلامه
+  ['copy', 'cut'].forEach(function (n) { document.addEventListener(n, function (e) { if (!isField(e.target)) stop(e); }, true); });
+  ['dragstart', 'drop'].forEach(function (n) { document.addEventListener(n, stop, true); });
   // استثناء: الضغطة المطوّلة / كليك يمين جوه خانات الكتابة (إيميل، باسورد، بحث، رسالة…) عشان اللصق يشتغل
   ['contextmenu', 'auxclick'].forEach(function (n) { document.addEventListener(n, function (e) { if (!isField(e.target)) stop(e); }, true); });
   document.addEventListener('selectstart', function (e) { if (!isField(e.target)) stop(e); }, true);
@@ -27,7 +29,6 @@
     if (c && e.shiftKey && 'ijcknm'.indexOf(k) >= 0) return stop(e);         // DevTools
     if (c && 'uspd'.indexOf(k) >= 0) return stop(e);                          // عرض المصدر / حفظ / طباعة
     if (c && !isField(e.target) && 'cxa'.indexOf(k) >= 0) return stop(e);     // نسخ / قص / تحديد الكل برا الخانات
-    if (c && isField(e.target) && 'cx'.indexOf(k) >= 0) return stop(e);       // نمنع النسخ/القص حتى من الخانات (اللصق مسموح)
     if (e.key === 'PrintScreen') { try { navigator.clipboard && navigator.clipboard.writeText(''); } catch (x) {} return stop(e); }
   }, true);
   document.addEventListener('keyup', function (e) {
