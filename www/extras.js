@@ -18,7 +18,7 @@
       run: (m, c) => {
         const s = sheet('<textarea class="edt" rows="4" maxlength="5000"></textarea><div class="row"><button data-s="1">حفظ</button></div>', e => {
           if (!e.target.closest('[data-s]')) return; const t = s.querySelector('textarea').value.trim(); if (!t) return;
-          Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ text: t, edited: true }).catch(W.fail);
+          Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ text: t, prevText: m.text, edited: true }).then(() => W.sync({ action: 'editmsg', chatId: c.id, msgId: m.id })).catch(W.fail);
         });
         const ta = s.querySelector('textarea'); ta.value = m.text; setTimeout(() => ta.focus(), 250);
       } },
@@ -186,9 +186,19 @@
   // =====================================================================
   async function loadCalls() {
     const me = W.me(), box = $('calllist'); if (!me || !box) return;
+    // أول حاجة بنرسم من الكاش المحلي (لو موجود) عشان القائمة تبان فورًا، وبعدين بنحدّثها من السيرفر
+    try {
+      const [ca, cb] = await Promise.all([db.collection('calls').where('caller', '==', me.uid).limit(40).get({ source: 'cache' }), db.collection('calls').where('callee', '==', me.uid).limit(40).get({ source: 'cache' })]);
+      if (ca.size || cb.size) paintCalls(me, box, [...ca.docs, ...cb.docs]);
+    } catch (e) {}
     try {
       const [a, b] = await Promise.all([db.collection('calls').where('caller', '==', me.uid).limit(40).get(), db.collection('calls').where('callee', '==', me.uid).limit(40).get()]);
-      const rows = [...a.docs, ...b.docs].map(d => ({ id: d.id, ...d.data() })).filter(c => c.state !== 'ringing' && c.ts).sort((x, y) => y.ts - x.ts).slice(0, 50);
+      paintCalls(me, box, [...a.docs, ...b.docs]);
+    } catch (e) { if (!box.children.length) box.innerHTML = '<p class="hint">تعذّر تحميل السجل</p>'; }
+  }
+  function paintCalls(me, box, docs) {
+    try {
+      const rows = docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.state !== 'ringing' && c.ts).sort((x, y) => y.ts - x.ts).slice(0, 50);
       box.innerHTML = '';
       if (!rows.length) { box.append(E('p', 'hint', 'مفيش مكالمات لسه')); return; }
       rows.forEach(c => {
