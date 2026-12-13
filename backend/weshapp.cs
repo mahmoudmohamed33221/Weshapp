@@ -287,6 +287,7 @@ function sendPush_(tok, chatId, msgId) {
   const chat = getDoc_('chats/' + chatId, tok);
   const other = (chat.members || []).filter(function (m) { return m !== uid; })[0];
   if (!other) return 0;
+  if ((chat.blocked || {})[other]) return 0;                 // الطرف التاني حاظرك: مفيش إشعار ولا تأكيد وصول (صامت)
   const at = accessToken_(sa);
   const peer = getDoc_('users/' + other, at);                // بصلاحية السيرفر عشان نقرا توكنات الطرف التاني
   const tokens = (peer && peer.fcmTokens) || [];
