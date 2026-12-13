@@ -18,7 +18,7 @@
       run: (m, c) => {
         const s = sheet('<textarea class="edt" rows="4" maxlength="5000"></textarea><div class="row"><button data-s="1">حفظ</button></div>', e => {
           if (!e.target.closest('[data-s]')) return; const t = s.querySelector('textarea').value.trim(); if (!t) return;
-          Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ text: t, prevText: m.text, edited: true }).then(() => W.sync({ action: 'editmsg', chatId: c.id, msgId: m.id })).catch(W.fail);
+          Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ text: t, edited: true }).then(() => W.sync({ action: 'editmsg', chatId: c.id, msgId: m.id, prev: m.text })).catch(W.fail);
         });
         const ta = s.querySelector('textarea'); ta.value = m.text; setTimeout(() => ta.focus(), 250);
       } },
@@ -334,4 +334,50 @@
 
   W.auth.onAuthStateChanged(u => { if (u) setTimeout(subscribeStatuses, 2500); else { stUn.forEach(f => f()); stUn = []; stKey = null; sts = new Map(); } });
   setInterval(() => { if (W.me()) subscribeStatuses(); }, 60000);
+
+  // =====================================================================
+  //  تغيير كلمة السر + نافذة "كلمة سر مؤقتة" (بتظهر أول ما يدخل بكلمة المدير المؤقتة)
+  // =====================================================================
+  (() => {
+    const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
+    const card = html => { const d = E('div', 'wlay dlg', '<div class="dc">' + html + '</div>'); return d; };
+    // نموذج التغيير: backFn = زرار "رجوع" (لو null مفيش رجوع، بيقفل بس)
+    const form = (host, backFn) => {
+      host.innerHTML = '<div class="dc"><h3>كلمة سر جديدة</h3><input class="sin" type="password" id="pw0" placeholder="كلمة السر القديمة (أو المؤقتة)" autocomplete="current-password"><input class="sin" type="password" id="pw1" placeholder="كلمة السر الجديدة (٦ حروف على الأقل)" autocomplete="new-password"><input class="sin" type="password" id="pw2" placeholder="أعد كتابة الجديدة" autocomplete="new-password"><p class="dce" id="pwe"></p><div class="dcb"><button class="ok" data-s="1">تأكيد</button><button data-s="back">رجوع</button></div></div>';
+      const q = id => host.querySelector('#' + id), say = t => { q('pwe').textContent = t; };
+      setTimeout(() => q('pw0') && q('pw0').focus(), 200);
+      host.onclick = async ev => {
+        const b = ev.target.closest('[data-s]'); if (!b) return;
+        if (b.dataset.s === 'back') return backFn ? backFn() : Media.popLayer();
+        const u = W.auth.currentUser; if (!u) return;
+        const c0 = q('pw0').value, n1 = q('pw1').value, n2 = q('pw2').value;
+        if (!c0) return say('اكتب كلمة السر القديمة');
+        if (n1.length < 6) return say('الجديدة لازم تكون ٦ حروف على الأقل');
+        if (n1 !== n2) return say('التأكيد مش زي الجديدة');
+        if (n1 === c0) return say('الجديدة لازم تختلف عن القديمة');
+        b.disabled = true; say('بنحفظ…');
+        try {
+          await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, c0));
+          await u.updatePassword(n1);
+          try { W.sync({ action: 'register', pwHash: await sha(u.uid + ':' + n1) }); } catch (x) {}
+          try { await W.db.doc('users/' + u.uid).update({ mustChangePw: W.FV.delete() }); } catch (x) {}
+          Media.popLayer(); W.toast('اتغيّرت كلمة السر');
+        } catch (x) {
+          b.disabled = false;
+          say(x && (x.code === 'auth/wrong-password' || x.code === 'auth/invalid-credential' || x.code === 'auth/invalid-login-credentials') ? 'كلمة السر القديمة غلط' : x && x.code === 'auth/too-many-requests' ? 'محاولات كتير، استنى شوية' : 'مقدرتش أغيّرها: ' + ((x && (x.message || x.code)) || ''));
+        }
+      };
+    };
+    // من الإعدادات
+    W.changePw = () => { if (!W.auth.currentUser) return; const d = card(''); form(d, null); Media.pushLayer(d); };
+    // أول دخول بكلمة مؤقتة
+    W.askPwChange = () => {
+      const d = card(''); const step1 = () => {
+        d.innerHTML = '<div class="dc"><h3>هل تريد إعادة تعيين كلمة مرور جديدة الآن؟</h3><p>دخلت بكلمة سر مؤقتة. الأفضل تختار كلمة سر خاصة بيك.</p><div class="dcb"><button class="ok" data-s="yes">نعم</button><button data-s="no">ليس الآن</button></div></div>';
+        d.onclick = ev => { const b = ev.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'yes') form(d, step1); else Media.popLayer(); };
+      };
+      step1(); Media.pushLayer(d);
+    };
+    const b = document.getElementById('chpw'); if (b) b.onclick = () => W.changePw();
+  })();
 })();
