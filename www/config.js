@@ -18,3 +18,10 @@ window.ICE_SERVERS = [
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
   // { urls: 'turn:YOUR_TURN_HOST:443?transport=tcp', username: 'USER', credential: 'PASS' },
 ];
+
+// ===== اختياري =====
+// نص ورابط الدعوة اللي بيتبعت في رسالة SMS لما تدوس "دعوة" جنب رقم مش مسجّل (حط رابط تحميل التطبيق في INVITE_URL).
+// window.INVITE_TEXT = 'أنا بستخدم Weshapp للمحادثات 💬 حمّل التطبيق وسجّل برقمك وكلمني.';
+// window.INVITE_URL = 'https://…';
+// الاتصال بـFirestore بـlong polling إجباري (أثبت على أندرويد). غيّرها لـfalse لو عايز الوضع التلقائي.
+// window.FORCE_LONG_POLLING = false;
