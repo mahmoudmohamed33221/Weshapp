@@ -146,13 +146,15 @@
     O.notify({ action: 'call', callId: ref.id, event: 'ring' });
     unDoc = ref.onSnapshot(onDoc);
     call.timer = setTimeout(() => { if (call && !call.accepted) { status('مفيش رد'); end('missed'); } }, 45000);
-    status('جاري الرنين…');
+    // بنسيب الحالة "جاري الاتصال…" لحد ما جهاز المستقبل فعلاً يستلم المكالمة ويبدأ يرن (ringAt)؛
+    // لو هو قافل نت أو التطبيق مقفول خالص، هتفضل "جاري الاتصال…" مش "جاري الرنين…" لحد ما يرجع يفتح نت.
   };
   async function onDoc(snap) {
     if (!call || !snap.exists) return; const d = snap.data();
     if (call.role === 'out' && d.answer && pc && pc.signalingState === 'have-local-offer') {
       try { await pc.setRemoteDescription(d.answer); flushRemote(); } catch (e) {}
     }
+    if (call.role === 'out' && d.ringAt && !call.ringAcked && !call.accepted) { call.ringAcked = true; status('جاري الرنين…'); }
     if (d.state === 'accepted' && !call.accepted) { call.accepted = true; clearTimeout(call.timer); show('live'); status('جاري التوصيل…'); if (call.role === 'out') stopTones(); }
     if (['declined', 'busy', 'ended', 'missed'].includes(d.state)) finalize(d.state, true);
   }
@@ -175,6 +177,7 @@
     iceQ = []; remoteQ = []; iceReady = false; facing = 'user';
     show('in'); status(d.kind === 'video' ? 'مكالمة فيديو واردة…' : 'مكالمة صوتية واردة…');
     tones('in');
+    doc.ref.update({ ringAt: now() }).catch(() => {});   // تأكيد لصاحب المكالمة إن التليفون فعلاً بيرن دلوقتي عندي
     call.timer = setTimeout(() => { if (call && !call.accepted) finalize('missed', true); }, 45000);
     unDoc = doc.ref.onSnapshot(onDoc);
     try { if (O.onIncoming) O.onIncoming(); } catch (e) {}
