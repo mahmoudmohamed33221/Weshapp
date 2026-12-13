@@ -222,7 +222,7 @@ function buildChatRow(c) {
   const badge = c.unread ? `<b class="bg">${c.unread > 99 ? '+' + num(99) : num(c.unread)}</b>` : c.flag ? '<b class="bg dot"></b>' : '';
   const icons = (c.muted ? `<i class="ri">${svg('bellOff')}</i>` : '') + (c.pinned && !c.unread ? `<i class="ri">${svg('pin')}</i>` : '');
   const pre = c.draft ? '<em class="dr">مسودة:</em>' : c.mine && c.last ? `<span class="tkw">${tick(c.status)}</span>` : '';
-  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${pre}<span></span></span>${icons}${badge}</div></div>`;
+  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${pre}<span></span></span><span class="lv"${c.live ? '' : ' hidden'}>متصل الآن</span>${icons}${badge}</div></div>`;
   const av = avatar(c.name), awrap = el('div', 'avs'); awrap.append(av); awrap.insertAdjacentHTML('beforeend', `<i class="ck">${svg('check')}</i>`);
   li.querySelector('.avh').replaceWith(awrap);
   li.querySelector('.nm').textContent = c.name;
