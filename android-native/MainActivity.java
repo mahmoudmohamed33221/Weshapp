@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         callScreen(getIntent());
+        registerPlugin(WsContactsPlugin.class);   // قراءة جهات الاتصال لشاشة "محادثة جديدة" (لازم قبل super.onCreate)
         super.onCreate(savedInstanceState);
         lockdown();
     }
