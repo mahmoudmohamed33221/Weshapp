@@ -357,6 +357,7 @@ function start() {
     renderMe(); paintHidePres(); paintHidePhone(); renderChips(); setTab('chats'); show('home'); busy('');
     if (welcome) toast(welcome + '  @' + prof.handle);
     sync({ action: 'register' });
+    if (prof.mustChangePw) setTimeout(() => window.WS.askPwChange && window.WS.askPwChange(), 900);
     initPush(); flushOpen(); presStart();
     Calls.init({
       db, toast, notify: b => sync(b),
@@ -1292,7 +1293,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   // واجهة للإضافات (extras.js)
   Object.assign(window.WS, {
     db, auth, FV, now, MS, toast, fail, me: () => me, prof: () => prof, cur: () => cur, chats: () => chats, chatMeta, store, HID, hideLocal,
-    draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
+    LISTS, ARCH, LOCK, invite, inviteText, setView, delList: n => { delete LISTS[n]; lsSet('wsLists', LISTS); if (filt === 'l:' + n) filt = 'all'; renderChips(); renderList(); }, draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
     HINT, flagOn, toggleFlag, clearChat, renderList, confirmSheet,
     ensureChat: async (other, name) => { const id = [me.uid, other].sort().join('_'), ref = db.doc('chats/' + id); if (!chatMeta.has(id)) await ref.set({ members: [me.uid, other].sort(), names: { [me.uid]: prof.name, [other]: name } }, { merge: true }); return { id, ref, other, name }; },
     sendRaw: (c, data, last) => { const m = c.ref.collection('messages').doc(), b = db.batch(); b.set(m, { from: me.uid, cli: Media.cli(), at: now(), ...data }); b.update(c.ref, bump(c, last, data.kind)); return b.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: m.id })); },
