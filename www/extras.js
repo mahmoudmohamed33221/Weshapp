@@ -68,7 +68,7 @@
       } },
     { id: 'block', icon: 'block', bad: true, label: c => ((((W.chatMeta.get(c.id) || {}).blocked) || {})[W.me().uid]) ? 'إلغاء الحظر' : 'حظر', run: c => {
         const mine = (((W.chatMeta.get(c.id) || {}).blocked) || {})[W.me().uid];
-        c.ref.update({ ['blocked.' + W.me().uid]: mine ? FV.delete() : true }).then(() => W.toast(mine ? 'اتفك الحظر' : 'اتحظر')).catch(W.fail);
+        c.ref.update({ ['blocked.' + W.me().uid]: mine ? FV.delete() : Date.now() }).then(() => W.toast(mine ? 'اتفك الحظر' : 'اتحظر')).catch(W.fail);
       } }
   );
 
@@ -280,7 +280,7 @@
     const voices = (c.list || []).filter(m => m.kind === 'audio' && !m.deleted).length;
     const v = E('div', 'wlay cinfo', `
       <div class="ct"><button class="ib cx" data-a="x" aria-label="رجوع">${svg('back')}</button><button class="ib" data-a="m" aria-label="المزيد">${svg('dots')}</button></div>
-      <div class="hero"><div class="avh"></div><h2></h2><div class="ph"></div><div class="ps"></div></div>
+      <div class="hero"><div class="avh"></div><h2></h2><div class="ph"></div><div class="pidl" dir="ltr"></div><div class="ps"></div></div>
       <div class="acts"><button data-a="a">${svg('call')}صوتية</button><button data-a="v">${svg('video')}فيديو</button><button data-a="s">${svg('search')}بحث</button></div>
       <div class="card2">
         <div class="mh"><b>وسائط وروابط ومستندات</b><span>${num(imgs.length + links + voices)}</span></div>
@@ -299,6 +299,7 @@
     const hero = v.querySelector('.hero'); hero.querySelector('.avh').replaceWith(avatar(c.name, ''));
     hero.querySelector('h2').textContent = c.name;
     hero.querySelector('.ph').textContent = phone || (handle ? '@' + handle : '');
+    hero.querySelector('.pidl').textContent = handle ? 'ID: @' + handle : '';
     const strip = v.querySelector('.strip');
     if (!imgs.length) strip.append(E('div', 'none', links || voices ? 'مفيش صور في المحادثة دي' : 'لسه مفيش وسائط أو روابط'));
     imgs.slice(0, 16).forEach(m => {
