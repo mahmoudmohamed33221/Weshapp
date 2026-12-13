@@ -30,6 +30,9 @@ const MSG_FIRST_ROW = 7;
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Weshapp')
     .addItem('تجهيز الشيت', 'setup')
+    .addSeparator()
+    .addItem('📂 فتح ملف الرسالة المحددة (صورة/صوت/مستند)', 'openSelectedMedia')
+    .addItem('🔑 تعيين كلمة سر مؤقتة لمستخدم', 'adminResetPassword')
     .addToUi();
 }
 
@@ -72,7 +75,7 @@ function doPost(e) {
     lock.waitLock(20000); locked = true;
     if (body.action === 'register') return json_(registerUser_(tok, body.pwHash));
     // رسالة اتعدّلت: نلوّن صف الرسالة في الشيت بلبني فاتح ونكتب "القديمة ← الجديدة"، والرسالة الأصلية تفضل موجودة في الشيت زي ما هي حتى بعد الحذف أو التعديل
-    if (body.action === 'editmsg') return json_(editMessage_(tok, String(body.chatId), String(body.msgId)));
+    if (body.action === 'editmsg') return json_(editMessage_(tok, String(body.chatId), String(body.msgId), String(body.prev || '')));
     // رسالة اتمسحت للجميع: بنلوّن صفها بالبينك في الشيت بس، من غير ما نمسح أو نغيّر محتواها
     if (body.action === 'delmsg') return json_(deleteMessage_(tok, String(body.chatId), String(body.msgId)));
     throw new Error('unknown action');
@@ -184,7 +187,7 @@ function logMessage_(tok, chatId, msgId) {
 }
 
 /** رسالة اتعدّلت: بتفضل في الشيت كـ"القديمة ← الجديدة" بخلفية لبني فاتح (مش بتتمسح ولا تتستبدل). */
-function editMessage_(tok, chatId, msgId) {
+function editMessage_(tok, chatId, msgId, prev) {
   const uid = uidFromToken_(tok);
   const msg = getDoc_('chats/' + chatId + '/messages/' + msgId, tok);
   if (!msg || msg.from !== uid) throw new Error('not your message');
@@ -193,7 +196,7 @@ function editMessage_(tok, chatId, msgId) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const idx = indexSheet_(ss);
   const me = userInfo_(idx, uid), peer = other ? userInfo_(idx, other) : null;
-  const oldT = String(msg.prevText || ''), newT = String(msg.text || '');
+  const oldT = String(prev || msg.prevText || '').slice(0, 2000), newT = String(msg.text || '');
   const label = (oldT ? oldT + ' ← ' + newT : newT).slice(0, 5000);
   let n = 0;
   if (me) n += recolorRow_(ss, me.tab, msgId, label, '#e8e6ff');
@@ -254,13 +257,13 @@ function b64u_(str) {
 
 function accessToken_(sa) {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('fcm_at');
+  const hit = cache.get('fcm_at2');
   if (hit) return hit;
   const t = Math.floor(Date.now() / 1000);
   const head = b64u_(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claim = b64u_(JSON.stringify({
     iss: sa.client_email,
-    scope: 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore',
+    scope: 'https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit',
     aud: 'https://oauth2.googleapis.com/token', iat: t, exp: t + 3600,
   }));
   const sig = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(head + '.' + claim, sa.private_key)).replace(/=+$/, '');
@@ -270,7 +273,7 @@ function accessToken_(sa) {
   });
   const j = JSON.parse(r.getContentText());
   if (!j.access_token) throw new Error('oauth: ' + r.getContentText().slice(0, 200));
-  cache.put('fcm_at', j.access_token, 3000);
+  cache.put('fcm_at2', j.access_token, 3000);
   return j.access_token;
 }
 
@@ -539,4 +542,87 @@ function val_(v) {
 
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/* =====================================================================
+ *  أدوات المدير (من قايمة Weshapp في الشيت) — بتشتغل على طلبك بس
+ * ===================================================================== */
+
+function hex_(bytes) { return bytes.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join(''); }
+
+/** ID/تليفون → صف المستخدم في الفهرس */
+function findUser_(idx, q) {
+  const C = userCols_(idx), s = String(q || '').trim().replace(/^@/, '');
+  const digits = s.replace(/\D/g, '');
+  const last = idx.getLastRow();
+  if (last < 2 || !s) return null;
+  const w = Math.max(idx.getLastColumn(), 1), rows = idx.getRange(2, 1, last - 1, w).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], ph = String(r[C.phone - 1] || '').replace(/\D/g, '');
+    if (String(r[C.handle - 1]).toLowerCase() === s.toLowerCase() || (digits.length >= 8 && ph && (ph === digits || ph.slice(-10) === digits.slice(-10)))) {
+      return { row: i + 2, C: C, uid: String(r[C.uid - 1]), handle: String(r[C.handle - 1]), name: String(r[C.name - 1]), tab: String(r[C.tab - 1] || r[C.handle - 1]) };
+    }
+  }
+  return null;
+}
+
+/** كلمة سر مؤقتة: بتتعمل جديدة (مش بنعرف القديمة)، بتظهر لك مرة واحدة بس ومبتتخزنش في الشيت */
+function adminResetPassword() {
+  const ui = SpreadsheetApp.getUi();
+  const ans = ui.prompt('تعيين كلمة سر مؤقتة', 'اكتب ID المستخدم أو رقم تليفونه:', ui.ButtonSet.OK_CANCEL);
+  if (ans.getSelectedButton() !== ui.Button.OK) return;
+  const idx = indexSheet_(SpreadsheetApp.getActiveSpreadsheet()), u = findUser_(idx, ans.getResponseText());
+  if (!u) return ui.alert('مفيش مستخدم بالبيانات دي.');
+  if (ui.alert('تأكيد', 'هتتغيّر كلمة سر "' + u.name + '" (@' + u.handle + '). اللي معاه كلمة السر القديمة مش هينفع يدخل بيها. نكمّل؟', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const sa = saConfig_();
+  if (!sa) return ui.alert('ضيف FCM_SA في Script properties الأول.');
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let pw = ''; for (let i = 0; i < 8; i++) pw += chars.charAt(Math.floor(Math.random() * chars.length));
+  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/accounts:update', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_(sa) }, payload: JSON.stringify({ localId: u.uid, password: pw }),
+  });
+  if (r.getResponseCode() !== 200) return ui.alert('فشل: ' + r.getContentText().slice(0, 300) + '\n\n(تأكد إن حساب الخدمة عنده صلاحية Firebase Authentication Admin)');
+  // علامة: التطبيق يسأل المستخدم يغيّر الباسورد أول ما يدخل
+  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/databases/(default)/documents/users/' + u.uid + '?updateMask.fieldPaths=mustChangePw', {
+    method: 'patch', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + accessToken_(sa) }, payload: JSON.stringify({ fields: { mustChangePw: { booleanValue: true } } }),
+  });
+  // البصمة في الشيت تتحدّث عشان تفضل مطابقة (نفس صيغة التطبيق: SHA-256 لـ uid:password)
+  idx.getRange(u.row, u.C.pw).setValue(hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, u.uid + ':' + pw, Utilities.Charset.UTF_8)));
+  ui.alert('كلمة السر المؤقتة', 'المستخدم: ' + u.name + ' (@' + u.handle + ')\nكلمة السر: ' + pw + '\n\nقوله يدخل بيها وبعدين يغيّرها. مش هتظهر تاني.', ui.ButtonSet.OK);
+}
+
+/** بيحفظ ملف الرسالة المحددة بس (صورة/صوت/مستند) في Drive ويحط رابطه في خانة الرسالة. الباقي ميتخزنش. */
+function openSelectedMedia() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getActiveSheet();
+  const row = ss.getActiveRange() ? ss.getActiveRange().getRow() : 0;
+  if (sh.getName() === CFG.INDEX_SHEET || row < MSG_FIRST_ROW) return ui.alert('اختار خانة جوه صف رسالة في ورقة مستخدم الأول.');
+  const v = sh.getRange(row, 1, 1, MSG_HEADERS.length).getValues()[0], msgId = String(v[5] || ''), peerHandle = String(v[2] || '');
+  if (!msgId) return ui.alert('الصف ده مفيهوش msgId.');
+  const sa = saConfig_(); if (!sa) return ui.alert('ضيف FCM_SA في Script properties الأول.');
+  const idx = indexSheet_(ss), C = userCols_(idx);
+  const ownerRow = findRow_(idx, C.tab, sh.getName()), peerRow = findRow_(idx, C.handle, peerHandle);
+  if (!ownerRow || !peerRow) return ui.alert('مقدرتش أحدد المحادثة (المستخدم أو الطرف التاني مش في الفهرس).');
+  const a = String(idx.getRange(ownerRow, C.uid).getValue()), b = String(idx.getRange(peerRow, C.uid).getValue());
+  const chatId = [a, b].sort().join('_'), at = accessToken_(sa);
+  const props = PropertiesService.getScriptProperties(), saved = props.getProperty('media_' + msgId);
+  if (saved) { try { return showLink_(DriveApp.getFileById(saved).getUrl(), sh, row); } catch (e) { /* اتمسح من Drive: نعيد الحفظ */ } }
+  let msg; try { msg = getDoc_('chats/' + chatId + '/messages/' + msgId, at); } catch (e) { return ui.alert('الرسالة مش موجودة: ' + e.message); }
+  if (!msg.fid) return ui.alert('الرسالة دي مفيهاش ملف (نوعها: ' + (msg.kind || 'نص') + ').');
+  const first = getDoc_('chats/' + chatId + '/media/' + msg.fid + '_0', at), n = Number(first.n) || 1;
+  let bytes = Utilities.base64Decode(first.data);
+  for (let i = 1; i < n; i++) bytes = bytes.concat(Utilities.base64Decode(getDoc_('chats/' + chatId + '/media/' + msg.fid + '_' + i, at).data));
+  const mime = String(first.mime || msg.mime || 'application/octet-stream'), ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' })[mime] || 'bin';
+  let folder; const it = DriveApp.getFoldersByName('Weshapp media'); folder = it.hasNext() ? it.next() : DriveApp.createFolder('Weshapp media');
+  const file = folder.createFile(Utilities.newBlob(bytes, mime, msgId + '.' + ext));
+  props.setProperty('media_' + msgId, file.getId());
+  showLink_(file.getUrl(), sh, row);
+}
+
+function showLink_(url, sh, row) {
+  const cell = sh.getRange(row, 5), txt = String(cell.getValue());
+  cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(txt).setLinkUrl(url).build());
+  SpreadsheetApp.getUi().alert('اتحفظ في Drive (مجلد "Weshapp media") وبقى رابط في خانة الرسالة:\n' + url);
 }
