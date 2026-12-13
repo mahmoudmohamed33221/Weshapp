@@ -40,6 +40,7 @@ const ICONS = {
   timer: 'M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.96 8.96 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z',
   link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
   missed: 'M19.59 7 12 14.59 6.41 9H11V7H3v8h2v-4.59l7 7 9-9z',
+  unarchive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 10.5 17.5 16H14v2h-4v-2H6.5zM5.12 5l.81-1h12l.94 1H5.12z',
 };
 const svg = (n, c) => `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const paintIcons = (root = document) => root.querySelectorAll('[data-i]:not([data-p])').forEach(e => { e.innerHTML = svg(e.dataset.i); e.dataset.p = 1; });
@@ -103,7 +104,7 @@ function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ملخص قصير للرسالة (للرد وقائمة المحادثات)
-const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === 'image' ? '📷 ' + (m.text ? String(m.text).slice(0, 50) : 'صورة') : m.kind === 'audio' ? '🎤 رسالة صوتية' + (m.dur ? ' (' + dur(m.dur) + ')' : '') : m.kind === 'call' ? '📞 مكالمة' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 80);
+const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === 'image' ? '📷 ' + (m.text ? String(m.text).slice(0, 50) : 'صورة') : m.kind === 'audio' ? '🎤 رسالة صوتية' + (m.dur ? ' (' + dur(m.dur) + ')' : '') : m.kind === 'doc' ? '📎 ' + (m.text || 'مستند') : m.kind === 'loc' ? '📍 موقع' : m.kind === 'call' ? '📞 مكالمة' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 80);
 
 // شكل الموجة الصوتية
 const bars = (pk, n) => { let o = ''; const a = pk && pk.length ? pk : null; for (let i = 0; i < n; i++) { const v = a ? a[Math.min(a.length - 1, Math.floor(i * a.length / n))] : 30 + ((i * 37) % 50); o += `<i style="height:${Math.max(12, Math.min(100, v))}%"></i>`; } return o; };
@@ -145,6 +146,16 @@ function buildBubble(m, o) {
     b.classList.add('img'); if (m.text) b.classList.add('hascap');
     b.insertAdjacentHTML('beforeend', `<div class="im" style="aspect-ratio:${ar.toFixed(3)};width:${w}px"><div class="sk"></div><img alt="" draggable="false"><div class="up"><i class="spin"></i></div></div>`);
     if (m.text) { const c = el('div', 'tx cap'); c.dir = 'auto'; c.append(linkify(m.text)); b.append(c); }
+  } else if (m.kind === 'doc') {
+    b.classList.add('docb');
+    const kb = m.size ? (m.size > 1024 * 1024 ? (m.size / 1024 / 1024).toFixed(1) + ' م.ب' : Math.round(m.size / 1024) + ' ك.ب') : '';
+    b.insertAdjacentHTML('beforeend', `<div class="dci">${svg('clip')}</div><div class="dcb"><b></b><small></small></div>`);
+    b.querySelector('.dcb b').textContent = m.text || 'مستند'; b.querySelector('.dcb small').textContent = kb;
+  } else if (m.kind === 'loc') {
+    const [lat, lng] = String(m.text || '0,0').split(',');
+    b.classList.add('locb');
+    b.innerHTML += `<div class="lcv">${svg('pin')}<span>موقع</span></div>`;
+    b.dataset.lat = lat; b.dataset.lng = lng;
   } else if (m.kind === 'audio') {
     b.classList.add('aud', 'hasau');
     const sv = `<div class="slot"><span class="sv">${svg('person')}<i class="mb">${svg('mic')}</i></span><button class="as" type="button" aria-label="السرعة">١×</button></div>`;
