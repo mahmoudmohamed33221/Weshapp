@@ -4,16 +4,14 @@
 body{background:var(--bg);color:var(--tx);height:100dvh;overflow:hidden}
 #intro{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);transition:opacity .5s}
 #intro.gone{opacity:0;pointer-events:none}
-.tile{width:190px;height:190px;padding:14px;border-radius:44px;background:linear-gradient(145deg,#12232a,#123a36);border:1px solid #2f7a6a;animation:pop .6s cubic-bezier(.2,1.4,.4,1) both,glow 1.6s 1.4s ease-in-out infinite alternate}
-.tile svg{fill:none;filter:drop-shadow(0 0 7px #17d9c8)}
-.draw{stroke:url(#g);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1s .3s ease forwards}
-.wave{stroke-width:6;animation-delay:.9s}
-.dot{fill:url(#g);opacity:0;transform-origin:147px 60px;animation:pop .45s 1.8s both}
 #intro h1{font-size:44px;margin-top:30px;animation:rise .6s 1.5s both}
 #intro p{color:var(--acc);letter-spacing:4px;animation:rise .6s 1.8s both}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes rise{from{transform:translateY(14px);opacity:0}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes haloIn{to{opacity:.5}}
+@keyframes sway{50%{transform:translateY(1.6px)}}
 @keyframes glow{to{box-shadow:0 0 45px #1fe6a033}}
 main{height:100%;display:flex;flex-direction:column;justify-content:safe center;gap:12px;padding:28px;text-align:center;overflow:auto;background:var(--bg)}
 main img{width:110px;border-radius:26px;margin:0 auto}
@@ -274,3 +272,17 @@ input,textarea{background:var(--srch)}
 #cbody[data-bg=waves]{background-image:url(bg-waves.svg);background-size:400px}
 #cbody[data-bg=doodle]{background-image:url(chat-bg.svg);background-size:400px}
 #nbadge{left:-6px;top:-12px}
+
+/* إنترو: رسم اللوجو بالتتابع */
+.tile{position:relative;width:216px;height:216px;border-radius:22%;background:radial-gradient(circle at 30% 20%,#1f6f63,#0f3a3a 55%,#0a2328);box-shadow:inset 0 0 0 2px #3f8f86,0 0 30px #10d6b822;animation:tin .6s ease both}
+.tile svg{width:100%;height:100%;display:block;fill:none;overflow:visible}
+.tile .d{stroke:url(#g);stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;opacity:0;animation:tdraw 1.2s .2s ease both;filter:drop-shadow(0 0 4px #1fe6c8)}
+.tile .wave{stroke:url(#gw);stroke-width:7;animation-delay:1.4s;animation-duration:1.4s}
+.tile .ring{animation-delay:.2s}
+.tile .halo{stroke:#19e0cf;stroke-width:15;stroke-linejoin:round;fill:none;opacity:0;animation:haloIn .6s 1.4s forwards}
+.tile .hw{stroke-width:9;animation-delay:2.8s}
+.tile .cm{opacity:0;transform-origin:166px 110px;animation:pop .5s 2.9s forwards;filter:drop-shadow(0 0 4px #2ff0b0)}
+.tile .cm circle,.tile .cm path{fill:#2ff0a0}
+@keyframes tin{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+@keyframes flIn{to{opacity:.14}}
+@keyframes tdraw{0%{opacity:0;stroke-dashoffset:1}1%{opacity:1;stroke-dashoffset:1}100%{opacity:1;stroke-dashoffset:0}}
