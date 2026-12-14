@@ -61,20 +61,48 @@
     ]);
     c.note('نسخة احتياطية: رسايلك بتتخزن تلقائياً على السحابة، ومحتاجتش نسخة منفصلة.');
   });
-  const shareApp = () => {
-    const t = W.inviteText();
-    if (navigator.share) navigator.share({ text: t }).catch(() => {});
-    else { try { navigator.clipboard.writeText(t); W.toast('اتنسخت دعوة، ابعتها لصاحبك'); } catch (e) { W.toast('مقدرتش أشارك'); } }
+  // صف للقراءة بس (مفيهوش تعديل)
+  const ro = (label, value, note) => { const g = document.createElement('div'); g.className = 'grp'; g.innerHTML = `<div class="kv col ro"><span>${esc(label)}</span><b dir="auto">${esc(value || '—')}</b><small>${esc(note)}</small></div>`; return g; };
+
+  // ---------- صورة الحساب ----------
+  const AVC = ['#111111', '#d7263d', '#1fa855', '#2b7bd9', '#8b5cf6', '#f59e0b', '#0ea5a5', '#ec4899', '#64748b', '#e5e7eb'];
+  const AVE = '😀 😎 🥰 😂 🤩 😴 🤓 😇 🦁 🐯 🐼 🐶 🐱 🦄 🐸 🦊 🌸 🌙 ⭐ 🔥 ⚡ 🎧 🎮 ⚽ 🚀 🌍 🍕 ☕ 💎 👑 ❤️ 💚'.split(' ');
+  const toAv = file => new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const S = 192, c = document.createElement('canvas'); c.width = c.height = S; const m = Math.min(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S); URL.revokeObjectURL(url); res('i:' + c.toDataURL('image/jpeg', 0.72)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); }; img.src = url;
+  });
+  const saveAv = async v => { try { await W.setAvatar(v); W.toast(v ? 'اتغيّرت صورتك' : 'اتشالت الصورة'); } catch (e) { W.toast('مقدرتش أحفظ الصورة'); } };
+  const pickFile = (capture) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (capture) i.setAttribute('capture', 'user'); i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; try { await saveAv(await toAv(f)); } catch (e) { W.toast('الصورة دي مش مقروءة'); } }; i.click(); };
+  const styleEditor = () => page('صورة بخلفية ملونة', c => {
+    let col = AVC[3], em = '';
+    const pv = document.createElement('div'); pv.className = 'av lg lt avpv'; c.body.append(pv);
+    const paint = () => { pv.style.backgroundImage = `linear-gradient(${col},${col})`; pv.textContent = em || (W.prof().name || '?').trim()[0]; pv.style.fontSize = em ? '64px' : '42px'; };
+    const cg = document.createElement('div'); cg.className = 'avcols'; AVC.forEach(k => { const b = document.createElement('button'); b.style.background = k; b.onclick = () => { col = k; paint(); }; cg.append(b); }); c.body.append(cg);
+    const eg = document.createElement('div'); eg.className = 'avems'; ['', ...AVE].forEach(k => { const b = document.createElement('button'); b.textContent = k || 'حرف'; b.onclick = () => { em = k; paint(); }; eg.append(b); }); c.body.append(eg);
+    const ok = document.createElement('button'); ok.className = 'avsave'; ok.textContent = 'حفظ'; ok.onclick = async () => { await saveAv(em ? 'e:' + em + '|' + col : 'c:' + col); Media.popLayer(); }; c.body.append(ok); paint();
+  });
+  const avatarPicker = () => {
+    const d = document.createElement('div'); d.className = 'wlay sheet';
+    d.innerHTML = '<div class="sh"><i class="gr"></i><h4 class="sht">صورة الحساب</h4><div class="avopt"><button data-a="cam"><i>📷</i>كاميرا</button><button data-a="gal"><i>🖼️</i>المعرض</button><button data-a="file"><i>📁</i>الملفات</button><button data-a="sty"><i>🎨</i>لون أو إيموجي</button><button data-a="del" class="red"><i>🗑️</i>إزالة</button></div></div>';
+    d.addEventListener('click', e => {
+      if (e.target === d) return Media.popLayer();
+      const b = e.target.closest('[data-a]'); if (!b) return; Media.popLayer();
+      const a = b.dataset.a; if (a === 'cam') pickFile(true); else if (a === 'gal' || a === 'file') pickFile(false); else if (a === 'sty') setTimeout(styleEditor, 220); else if (a === 'del') saveAv('');
+    });
+    Media.pushLayer(d);
   };
 
   const ITEMS = [
     ['الاشتراكات', 'استكشاف مزايا مميزة', 'star', soon('الاشتراكات', 'مفيش اشتراكات حالياً، والتطبيق مجاني بكل مزاياه.')],
     ['الأجهزة المرتبطة', 'استخدام Weshapp على أجهزة أخرى', 'link', () => page('الأجهزة المرتبطة', c => { c.note('حسابك شغال على الجهاز ده. تقدر تدخل بنفس الحساب من جهاز تاني، ولتسجيل الخروج من هنا استخدم الزرار اللي في آخر الإعدادات.'); })],
     ['الحساب', 'الـID، كلمة السر، قفل التطبيق', 'lock', () => page('الحساب', c => {
+      c.body.append(ro('اسم المستخدم', W.prof().name, 'تغييره من خلال الإدارة فقط'));
       c.take(['sid', 'chpw', 'applock']);
-      c.group([c.item('تغيير الرقم', 'متاح من الإدارة بس', () => W.toast('لتغيير رقمك كلّم الإدارة')), c.item('تسجيل الخروج', '', () => { Media.closeAll(); $('out').click(); })]);
+      const lo = c.item('تسجيل الخروج', '', () => { Media.closeAll(); $('out').click(); }); lo.classList.add('red'); c.group([lo]);
     })],
     ['الخصوصية', 'آخر ظهور، الحسابات المحظورة', 'person', () => page('الخصوصية', c => {
+      c.body.append(ro('رقمك المسجّل', W.prof().phone, 'تغيير الرقم من خلال الإدارة فقط'));
       c.take(['hidepres', 'hidephone']);
       c.group([c.item('الحسابات المحظورة', 'اللي حظرتهم', blockedPage), c.item('الرسائل ذاتية الاختفاء', 'بتتظبط لكل محادثة من ⋮ ← رسائل مؤقتة', () => W.toast('افتح محادثة ← ⋮ ← رسائل مؤقتة'))]);
     })],
@@ -89,7 +117,6 @@
     ['الوصول', 'حجم الخط', 'info', accessPage],
     ['لغة التطبيق', 'العربية (لغة الجهاز)', 'status', () => page('لغة التطبيق', c => { c.note('اللغة الحالية: العربية (لغة الجهاز). لغات تانية هتتضاف قريباً.'); })],
     ['المساعدة والملاحظات', 'مركز المساعدة، اتصل بنا', 'info', () => page('المساعدة والملاحظات', c => { c.note('Weshapp — تطبيق محادثات.'); c.note('لأي مشكلة أو اقتراح كلّم الإدارة، وابعت وصف المشكلة ووقت حصولها.'); })],
-    ['دعوة صديق', '', 'call', shareApp],
     ['تحديثات التطبيق', '', 'refresh', () => page('تحديثات التطبيق', c => { c.note('التطبيق بيتحدّث بتنزيل نسخة APK جديدة. لما تتوفر نسخة جديدة الإدارة هتبعتلك.'); })],
   ];
   const render = q => {
@@ -101,8 +128,8 @@
     });
   };
   render('');
-  $('s-edit').onclick = () => $('sid') && $('sid').click();
-  $('s-share').onclick = shareApp;
   $('s-find').onclick = () => { const q = $('s-q'); q.hidden = !q.hidden; if (!q.hidden) $('s-qi').focus(); else { $('s-qi').value = ''; render(''); } };
+  $('savw').onclick = avatarPicker;
+  { const prev = W.onTab; W.onTab = t => { if (prev) prev(t); $('dots').hidden = t === 'settings'; $('s-find').hidden = t !== 'settings'; }; }
   $('s-qi').oninput = () => render($('s-qi').value.trim());
 })();
