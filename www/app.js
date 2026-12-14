@@ -2,7 +2,7 @@ window.WS = { msgActions: [], chatActions: [] };
 const $ = id => document.getElementById(id);
 paintIcons();
 const show = id => ['login','home','chat'].forEach(s => $(s).hidden = s !== id);
-setTimeout(() => $('intro').classList.add('gone'), 2600);   // الأنيميشن بيخلص ~2.3ث
+setTimeout(() => $('intro').classList.add('gone'), 5000);   // الأنيميشن بيخلص ~2.3ث
 
 if (!FIREBASE_CONFIG.apiKey) { show('login'); $('err').textContent = 'حط بيانات Firebase في config.js'; }
 else start();
@@ -210,7 +210,7 @@ function start() {
   };
   const renderMe = () => {
     if (!prof) return;
-    $('sname').textContent = prof.name; { const a = avatar(prof.name, 'lg'); $('sav').replaceWith(a); a.id = 'sav'; } $('sid').textContent = '@' + prof.handle + '  ✎'; $('sphone').textContent = '+' + prof.phone;
+    $('sname').textContent = prof.name; { const a = avatar(prof.name, 'lg', me.uid); $('sav').replaceWith(a); a.id = 'sav'; } $('sid').textContent = '@' + prof.handle + '  ✎'; $('sphone').textContent = '+' + prof.phone;
   };
 
   // ---------- تعديل الـID ----------
@@ -325,7 +325,7 @@ function start() {
   function resetSession() {
     try { Calls.stop(); } catch (e) {}
     UK = ''; chats = []; newN = 0; view = 'main'; filt = 'all'; tab = 'chats';
-    chatMeta.clear(); store.clear(); localMedia.clear(); rowSigs.clear(); sel.clear(); msel.clear(); HID.clear();
+    chatMeta.clear(); TY.clear(); AVMAP.clear(); store.clear(); localMedia.clear(); rowSigs.clear(); sel.clear(); msel.clear(); HID.clear();
     [PINS, MUTE, ARCH, FAV, LOCK, MKU].forEach(s => s.clear());
     [CLR, DEL, LISTS, DRAFT, HINT, PCACHE].forEach(o => Object.keys(o).forEach(k => delete o[k]));
     ['list', 'calllist', 'fchips'].forEach(i => { const e = $(i); if (e) e.replaceChildren(); });
@@ -357,7 +357,7 @@ function start() {
     renderMe(); paintHidePres(); paintHidePhone(); renderChips(); setTab('chats'); show('home'); busy('');
     if (welcome) toast(welcome + '  @' + prof.handle);
     sync({ action: 'register' });
-    if (prof.mustChangePw) setTimeout(() => window.WS.askPwChange && window.WS.askPwChange(), 900);
+    db.doc('users/' + u.uid).get({ source: 'server' }).then(d => { if (d.exists && d.data().mustChangePw && me && me.uid === u.uid) window.WS.askPwChange && window.WS.askPwChange(); }).catch(() => {});
     initPush(); flushOpen(); presStart();
     Calls.init({
       db, toast, notify: b => sync(b),
@@ -376,6 +376,8 @@ function start() {
         if (rowSigs.get(o) !== sig) structural = true; seen.set(o, sig);
       });
       rowSigs.clear(); seen.forEach((v, k) => rowSigs.set(k, v));
+      { let ch = false; chats.forEach(c => { const o = c.members.find(m => m !== me.uid), v = (((c.info || {})[o]) || {}).av || ''; if ((AVMAP.get(o) || '') !== v) { AVMAP.set(o, v); ch = true; } }); if (ch) setTimeout(repaintAvatars, 0); }
+      chats.forEach(c => { const o = c.members.find(m => m !== me.uid), ty = (c.typing || {})[o]; if (!ty) return; const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0, p = TY.get(o); if (!p) TY.set(o, { tm, at: 0, k: ty.k }); else if (p.tm !== tm || p.k !== ty.k) TY.set(o, { tm, at: Date.now(), k: ty.k }); });
       if (structural) renderList();
       else { chats.forEach(c => { const o = c.members.find(m => m !== me.uid), li = document.querySelector('#list li.ch[data-o="' + o + '"]'); if (li) li._vw = ms((c.viewing || {})[o]); }); paintLive(); }
       s.docs.forEach(d => {
@@ -468,7 +470,7 @@ function start() {
     rows.forEach(r => {
       r.pinned = PINS.has(r.other); r.muted = MUTE.has(r.other); r.flag = MKU.has(r.other) && !r.unread; r.sel = sel.has(r.other);
       r.draft = !cur && DRAFT[r.id] ? String(DRAFT[r.id]).replace(/\s+/g, ' ').slice(0, 60) : '';
-      r.live = isLive(r.vw);
+      r.live = liveText(r.other, r.vw);
       const li = buildChatRow(r); li._vw = r.vw; rowPress(li, r); els.push(li);
     });
     $('list').replaceChildren(...els);
@@ -477,11 +479,13 @@ function start() {
   }
   // "متصل الآن" في القائمة: بتظهر بس لو الطرف التاني جوه الشات ده دلوقتي (آخر نبضة من أقل من ١٥ ثانية)، ولو لأ مبنكتبش حاجة
   const isLive = vw => !!vw && Date.now() - vw < 15000;
+  const TY = new Map();
+  const liveText = (o, vw) => { const t = TY.get(o); if (t && t.k && Date.now() - t.at < 5500) return t.k === 'rec' ? 'جاري التسجيل الآن' : 'يكتب الآن'; return isLive(vw) ? 'متصل الآن' : ''; };
   function paintLive() {   // بنحدّث الكلمة من غير ما نعيد رسم القائمة (عشان الضغطة المطوّلة والسكرول ميتأثروش)
     if (!me || $('home').hidden) return;
-    document.querySelectorAll('#list li.ch[data-o] .lv').forEach(e => { const on = isLive(e.closest('li')._vw); if (e.hidden === on) e.hidden = !on; });
+    document.querySelectorAll('#list li.ch[data-o] .lv').forEach(e => { const li = e.closest('li'), t = liveText(li.dataset.o, li._vw); if (e.textContent !== t) e.textContent = t; e.hidden = !t; e.classList.toggle('ty', t === 'يكتب الآن' || t === 'جاري التسجيل الآن'); });
   }
-  setInterval(paintLive, 3000);
+  setInterval(paintLive, 1200);
   // ضغطة مطوّلة = تحديد، وبعدها أي ضغطة = تحديد/إلغاء تحديد
   function rowPress(li, r) {
     let t = null, fired = false, sx = 0, sy = 0;
@@ -572,7 +576,9 @@ function start() {
   const saveDraft = () => { clearTimeout(draftT); draftT = setTimeout(() => { if (!cur) return; const v = $('text').value; if (v.trim()) DRAFT[cur.id] = v; else delete DRAFT[cur.id]; lsSet('wsDraft', DRAFT); }, 350); };
   // رقمي ظاهر لجهات الاتصال ولا لأ
   const hidePhone = () => lsGet('wsHidePhone', 0) === 1;
-  const myInfo = () => ({ handle: prof.handle, phone: hidePhone() ? '' : prof.phone });
+  const myInfo = () => ({ handle: prof.handle, phone: hidePhone() ? '' : prof.phone, av: prof.av || '' });
+  const AVMAP = new Map();
+  AVOF = uid => (me && uid === me.uid) ? ((prof || {}).av || '') : (AVMAP.get(uid) || '');
   const paintHidePhone = () => { $('hidephone').firstChild.textContent = hidePhone() ? 'مخفي' : 'ظاهر'; };
   $('hidephone').onclick = () => pickSheet('إظهار رقمي لجهات الاتصال', [{ v: 0, t: 'ظاهر لمن أبدأ معاه محادثة' }, { v: 1, t: 'مخفي' }], hidePhone() ? 1 : 0, v => {
     lsSet('wsHidePhone', v); paintHidePhone(); chatMeta.forEach((_, id) => db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo() }).catch(() => {}));
@@ -717,7 +723,7 @@ function start() {
   // تحويل مستند Firestore لرسالة جاهزة للعرض
   const norm = d => {
     const m = d.data({ serverTimestamps: 'estimate' }), key = m.cli || d.id;
-return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new Date(), kind: m.kind || 'text', text: m.text || '', fid: m.fid, mime: m.mime, w: m.w, h: m.h, dur: m.dur, pk: m.pk, size: m.size, rp: m.rp, deleted: !!m.deleted, react: m.react || {}, cs: m.cs, exp: m.exp, once: !!m.once, opened: m.opened || {}, edited: !!m.edited, fwd: !!m.fwd, pending: d.metadata.hasPendingWrites, local: localMedia.get(m.cli) };
+return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new Date(), kind: m.kind || 'text', text: m.text || '', fid: m.fid, mime: m.mime, w: m.w, h: m.h, dur: m.dur, pk: m.pk, size: m.size, rp: m.rp, deleted: !!m.deleted, react: m.react || {}, cs: m.cs, exp: m.exp, once: !!m.once, opened: m.opened || {}, edited: typeof m.edited === 'number' ? m.edited : (m.edited ? 1 : 0), fwd: !!m.fwd, pending: d.metadata.hasPendingWrites, local: localMedia.get(m.cli) };
   };
   const lastLabel = (kind, text, d) => kind === 'image' ? '📷 ' + (text || 'صورة') : kind === 'audio' ? '🎤 رسالة صوتية' + (d ? ' (' + dur(d) + ')' : '') : text;
   const bump = (c, last, kind) => ({ last: String(last).slice(0, 80), lastFrom: me.uid, lastAt: now(), lastKind: kind, ['unread.' + c.other]: FV.increment(1), ['typing.' + me.uid]: { k: '', t: Date.now() } });
@@ -738,7 +744,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     const c = cur = { id, ref, other, name, st, docs: st.msgs, delivered: ms(((meta || {}).delivered || {})[other]), peerRead: ms(((meta || {}).read || {})[other]), unreadN: ((meta || {}).unread || {})[me.uid] || 0, limit: 60, first: true, n: 0, reply: null, lastK: '', lastW: 0, typSeen: undefined, typAt: 0, typK: '', pres: null, presAt: 0, full: false };
     c.ctx = { get: (fid, mime) => MS.get(id, fid, mime), toast };
     c.hook = (m, row) => { if (m.kind === 'image') Media.hookImage(m, row, c.ctx); else if (m.kind === 'audio') Media.hookAudio(m, row, c.ctx); };
-    $('peer').textContent = name; { const a = avatar(name, 'sm'); $('pav').replaceWith(a); a.id = 'pav'; } $('psub').textContent = '';
+    $('peer').textContent = name; { const a = avatar(name, 'sm', other); $('pav').replaceWith(a); a.id = 'pav'; } $('psub').textContent = '';
     paintPid(other, (meta || {}).info);
     $('text').value = DRAFT[id] || ''; fit(); updSend(); closeEmoji(); $('down').hidden = true; if (MKU.delete(other)) MKU.save(); rpBar(); $('rec').hidden = true; $('bar').hidden = false;
     $('mlist').replaceChildren();
@@ -750,7 +756,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     }
     c.bk = blockedAt(c); paintBlk();
     if (c.unreadN && c.bk == null) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
-    { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
+    { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone || (mi.av || '') !== ni.av)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
     viewStart();
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
@@ -793,7 +799,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   function subtitle() {
     if (!cur) return; const c = cur, p = c.pres;
     let t = '', cls = '';
-    if (c.typK && Date.now() - c.typAt < 5500) { t = c.typK === 'rec' ? 'بيسجّل رسالة صوتية…' : 'بيكتب الآن…'; cls = 'act'; }
+    if (c.typK && Date.now() - c.typAt < 5500) { t = c.typK === 'rec' ? 'جاري التسجيل الآن…' : 'يكتب الآن…'; cls = 'act'; }
     else if (c.viewAt && Date.now() - c.viewAt < 15000) { t = 'متصل الآن'; cls = 'on'; }
     else if (p && !p.hide && p.seen) { t = lastSeenText(ms(p.seen)); }
     const s = $('psub'); if (s.textContent !== t) s.textContent = t; s.className = cls;
@@ -802,9 +808,10 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   // فقاعة "بيكتب…": 3 نقط بتنط، وبتتحول لرسالة لما توصل
   function paintTyp() {
     const c = cur, L = $('mlist'); if (!c) return; let tb = L.querySelector('.tbr:not(.out)');
-    const on = c.typK === 'typing' && Date.now() - c.typAt < 5500;
+    const kind = c.typK === 'rec' ? 'rec' : c.typK === 'typing' ? 'typing' : '', on = !!kind && Date.now() - c.typAt < 5500;
+    if (tb && on && tb.dataset.k !== kind) { tb.remove(); tb = null; }
     if (on && !tb) {
-      const stick = nearEnd(); tb = document.createElement('div'); tb.className = 'tbr th g'; tb.innerHTML = '<div class="bb"><i></i><i></i><i></i></div>'; L.append(tb);
+      const stick = nearEnd(); tb = document.createElement('div'); tb.className = 'tbr th g' + (kind === 'rec' ? ' rc' : ''); tb.dataset.k = kind; tb.innerHTML = kind === 'rec' ? '<div class="bb"><span class="rmic">🎙️</span><i></i><i></i><i></i><i></i><i></i></div>' : '<div class="bb"><i></i><i></i><i></i></div>'; L.append(tb);
       if (stick) requestAnimationFrame(() => toEnd(true));
     } else if (!on && tb) {
       const stick = nearEnd(); tb.classList.add('out');
@@ -1293,6 +1300,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   // واجهة للإضافات (extras.js)
   Object.assign(window.WS, {
     db, auth, FV, now, MS, toast, fail, me: () => me, prof: () => prof, cur: () => cur, chats: () => chats, chatMeta, store, HID, hideLocal,
+    setAvatar: async v => { prof.av = v; await db.doc('users/' + me.uid).update({ av: v }); renderMe(); repaintAvatars(); const ni = myInfo(), b = db.batch(); let n = 0; chatMeta.forEach((_, id) => { b.update(db.doc('chats/' + id), { ['info.' + me.uid]: ni }); n++; }); if (n) await b.commit().catch(() => {}); },
     LISTS, ARCH, LOCK, invite, inviteText, setView, delList: n => { delete LISTS[n]; lsSet('wsLists', LISTS); if (filt === 'l:' + n) filt = 'all'; renderChips(); renderList(); }, draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
     HINT, flagOn, toggleFlag, clearChat, renderList, confirmSheet,
     ensureChat: async (other, name) => { const id = [me.uid, other].sort().join('_'), ref = db.doc('chats/' + id); if (!chatMeta.has(id)) await ref.set({ members: [me.uid, other].sort(), names: { [me.uid]: prof.name, [other]: name } }, { merge: true }); return { id, ref, other, name }; },
