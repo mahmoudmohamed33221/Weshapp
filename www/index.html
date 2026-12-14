@@ -2,11 +2,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Weshapp</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="chat-ext.css"></head><body>
 <div id="intro" dir="ltr">
- <div class="tile"><svg viewBox="0 0 200 200">
-  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="30" y1="180" x2="170" y2="20"><stop stop-color="#12b8f0"/><stop offset="1" stop-color="#1fe6a0"/></linearGradient></defs>
-  <path class="draw" pathLength="1" d="M52 152A74 74 0 1 1 76 168L32 182Z"/>
-  <path class="draw wave" pathLength="1" d="M27 103H52C66 103 66 132 78 132S90 62 104 62s16 80 30 80 12-39 28-39h13"/>
-  <path class="dot" d="M141 56a11 11 0 1 1 10 11q-1 11-13 17 8-10 4-17-3-4-1-11z"/>
+ <div class="tile"><svg viewBox="0 0 256 256">
+  <defs>
+   <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="40" y1="215" x2="215" y2="40"><stop stop-color="#12b8f0"/><stop offset=".55" stop-color="#19d9c4"/><stop offset="1" stop-color="#2ff0a0"/></linearGradient>
+   <linearGradient id="gw" gradientUnits="userSpaceOnUse" x1="50" y1="0" x2="208" y2="0"><stop stop-color="#28b8f0"/><stop offset=".5" stop-color="#2ff0ff"/><stop offset="1" stop-color="#36e6b4"/></linearGradient>
+   <filter id="bl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <path class="halo hw" d="M42 131H62C76 131 78 152 92 152C106 152 107 91 121 91C135 91 140 170 154 170C168 170 168 131 182 131H214" filter="url(#bl)"/>
+  <path class="d wave" pathLength="1" d="M42 131H62C76 131 78 152 92 152C106 152 107 91 121 91C135 91 140 170 154 170C168 170 168 131 182 131H214"/>
+  <path class="halo" d="M54.0 170.5A86 86 0 1 1 90.8 204.8L45 211Z" filter="url(#bl)"/>
+  <path class="d ring" pathLength="1" d="M54.0 170.5A86 86 0 1 1 90.8 204.8L45 211Z"/>
+  <g class="cm"><circle cx="165" cy="97" r="10"/><path transform="translate(5 -10) rotate(8.5 166 100)" d="M160 102L165 103C174 112 168 119 156 123C161 117 160 110 157 104Z"/></g>
  </svg></div>
  <h1>Weshapp</h1><p>MESSENGER</p>
 </div>
@@ -30,7 +36,7 @@
  <div class="row"><button id="hsave" disabled>حفظ</button><button id="hcancel" class="ghost">إلغاء</button></div>
 </div></div>
 <section id="home" hidden>
- <header class="top" id="topbar"><button id="vback" class="ib" aria-label="رجوع" data-i="back" hidden></button><h1 id="ttl">Weshapp</h1><button id="dots" class="ib" aria-label="القائمة" data-i="dots"></button></header>
+ <header class="top" id="topbar"><button id="vback" class="ib" aria-label="رجوع" data-i="back" hidden></button><h1 id="ttl">Weshapp</h1><button id="dots" class="ib" aria-label="القائمة" data-i="dots"></button><button id="s-find" class="ib" aria-label="بحث في الإعدادات" data-i="search" hidden></button></header>
  <header id="selbar" hidden><button id="sx" class="ib" aria-label="إلغاء التحديد" data-i="back"></button><b id="scnt">١</b><button id="spin" class="ib" aria-label="تثبيت" data-i="pin"></button><button id="sdel" class="ib" aria-label="حذف" data-i="trash"></button><button id="smute" class="ib" aria-label="كتم" data-i="bellOff"></button><button id="sarch" class="ib" aria-label="أرشفة" data-i="archive"></button><button id="sdots" class="ib" aria-label="المزيد" data-i="dots"></button></header>
  <div id="menu" hidden><button id="m-settings">الإعدادات</button></div>
  <div id="panes">
@@ -54,9 +60,8 @@
    <ul id="calllist"></ul>
   </div>
   <div id="p-settings" class="pane set" hidden>
-   <div class="setbar"><button id="s-edit" class="ib" aria-label="تعديل الـID" data-i="pen"></button><button id="s-share" class="ib" aria-label="مشاركة" data-i="link"></button><button id="s-find" class="ib" aria-label="بحث" data-i="search"></button></div>
    <label class="search" id="s-q" hidden><i data-i="search"></i><input id="s-qi" type="search" placeholder="ابحث في الإعدادات" autocomplete="off"></label>
-   <div class="prof2"><div class="av lg" id="sav" data-i="person"></div><div class="bub">عبّر عن نفسك بالرموز التعبيرية!</div><b id="sname"></b><span id="sphone" dir="ltr"></span></div>
+   <div class="prof2"><div class="avwrap" id="savw"><div class="av lg" id="sav" data-i="person"></div><i class="camb" id="scam"></i></div><div class="bub">عبّر عن نفسك بالرموز التعبيرية!</div><b id="sname"></b><span id="sphone" dir="ltr"></span></div>
    <div id="setlist"></div>
    <div id="setstore" hidden>
    <div class="grp">
