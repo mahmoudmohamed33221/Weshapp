@@ -58,11 +58,21 @@ const tick = s => TICKS[s] || TICKS[1];
 
 // صورة بالحرف الأول بلون ثابت لكل اسم
 const AVG = [['#12b8f0','#1fe6a0'],['#8b7bff','#12b8f0'],['#ff7eb3','#ffb86b'],['#ffd166','#1fe6a0'],['#ff8a65','#ffc371'],['#4dd0e1','#7c8cff']];
-const avatar = (name, cls = '') => {
+var AVOF = null;   // app.js بتحط فيها دالة: uid ← صورة الشخص (لو عنده)
+const paintAv = (d, name, uid) => {
   const n = String(name || '').trim(), h = Array.from(n).reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7), g = AVG[h % AVG.length];
-  const d = el('div', 'av lt ' + cls); d.style.setProperty('--g', `linear-gradient(135deg,${g[0]},${g[1]})`); d.textContent = Array.from(n)[0] || '?';
+  const v = (uid && AVOF && AVOF(uid)) || '';
+  d.style.removeProperty('background-image'); d.classList.remove('ph');
+  d.style.setProperty('--g', `linear-gradient(135deg,${g[0]},${g[1]})`); d.textContent = Array.from(n)[0] || '?';
+  if (v.startsWith('i:')) { d.textContent = ''; d.classList.add('ph'); d.style.backgroundImage = `url("${v.slice(2)}")`; }
+  else if (v.startsWith('c:')) { const c = v.slice(2); d.style.setProperty('--g', `linear-gradient(${c},${c})`); }
+  else if (v.startsWith('e:')) { const p = v.slice(2).split('|'); { const c = p[1] || '#2c3438'; d.style.setProperty('--g', `linear-gradient(${c},${c})`); } d.textContent = p[0]; d.classList.add('em'); }
+};
+const avatar = (name, cls = '', uid = '') => {
+  const d = el('div', 'av lt ' + cls); if (uid) d.dataset.u = uid; d.dataset.n = name || ''; paintAv(d, name, uid);
   return d;
 };
+const repaintAvatars = () => document.querySelectorAll('.av[data-u]').forEach(d => paintAv(d, d.dataset.n, d.dataset.u));
 // ---------- تواريخ وأوقات بالعربي ----------
 const nf = new Intl.NumberFormat('ar-EG', { useGrouping: false }), num = n => nf.format(n);
 const clockOf = d => d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
@@ -111,9 +121,9 @@ const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === '
 const bars = (pk, n) => { let o = ''; const a = pk && pk.length ? pk : null; for (let i = 0; i < n; i++) { const v = a ? a[Math.min(a.length - 1, Math.floor(i * a.length / n))] : 30 + ((i * 37) % 50); o += `<i style="height:${Math.max(12, Math.min(100, v))}%"></i>`; } return o; };
 
 // بصمة الرسالة: لو اتغيرت بنعيد بناء الفقاعة، لو لأ بنسيب نفس العنصر (عشان الصور والصوت ميتحملوش من الأول)
-const sigOf = m => [m.kind, m.deleted ? 1 : 0, m.text, m.local ? 'L' : m.fid || '', JSON.stringify(m.react || {}), m.rp ? m.rp.id + m.rp.t : '', m.cs || '', m.once ? 1 : 0, JSON.stringify(m.opened || {}), m.edited ? 1 : 0, m.fwd ? 1 : 0].join('|');
+const sigOf = m => [m.kind, m.deleted ? 1 : 0, m.text, m.local ? 'L' : m.fid || '', JSON.stringify(m.react || {}), m.rp ? m.rp.id + m.rp.t : '', m.cs || '', m.once ? 1 : 0, JSON.stringify(m.opened || {}), m.edited || 0, m.fwd ? 1 : 0].join('|');
 
-function metaHtml(m, mine, state) { return `<span class="mt">${m.edited ? '<em>معدّلة</em>' : ''}<time>${clockOf(m.at)}</time>${mine ? `<span class="tkw">${tick(state)}</span>` : ''}</span>`; }
+function metaHtml(m, mine, state) { return `<span class="mt">${m.edited ? '<em>' + (m.edited > 2 ? 'معدّلة ' + m.edited + ' مرات' : m.edited === 2 ? 'معدّلة مرتين' : 'معدّلة') + '</em>' : ''}<time>${clockOf(m.at)}</time>${mine ? `<span class="tkw">${tick(state)}</span>` : ''}</span>`; }
 
 function buildBubble(m, o) {
   const mine = m.from === o.me, row = el('div', 'mr ' + (mine ? 'me' : 'th'));
@@ -165,7 +175,7 @@ function buildBubble(m, o) {
     const am = `<div class="am"><div class="aw"><div class="wb"><div class="wg">${bz}</div><div class="wc">${bz}</div><b class="wd"></b></div></div><div class="ar">${metaHtml(m, mine, 'p')}<span class="ad">${dur(m.dur)}</span></div></div>`;
     b.insertAdjacentHTML('beforeend', `<div class="au">${mine ? am + pl + sv : sv + am + pl}</div>`);
   } else {
-    const tx = el('span', 'tx'); tx.dir = 'rtl'; tx.append(linkify(m.text));
+    const tx = el('span', 'tx'); tx.dir = 'rtl'; if (m.edited > 1) b.classList.add('ed'); tx.append(linkify(m.text));
     if (EMO_ONLY.test(m.text)) b.classList.add('emo');
     b.append(tx);
   }
@@ -222,12 +232,12 @@ function buildChatRow(c) {
   const badge = c.unread ? `<b class="bg">${c.unread > 99 ? '+' + num(99) : num(c.unread)}</b>` : c.flag ? '<b class="bg dot"></b>' : '';
   const icons = (c.muted ? `<i class="ri">${svg('bellOff')}</i>` : '') + (c.pinned && !c.unread ? `<i class="ri">${svg('pin')}</i>` : '');
   const pre = c.draft ? '<em class="dr">مسودة:</em>' : c.mine && c.last ? `<span class="tkw">${tick(c.status)}</span>` : '';
-  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${pre}<span></span></span><span class="lv"${c.live ? '' : ' hidden'}>متصل الآن</span>${icons}${badge}</div></div>`;
-  const av = avatar(c.name), awrap = el('div', 'avs'); awrap.append(av); awrap.insertAdjacentHTML('beforeend', `<i class="ck">${svg('check')}</i>`);
+  li.innerHTML = `<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span><span class="tm"></span></div><div class="l2"><span class="pv">${pre}<span></span></span><span class="lv${c.live === 'يكتب الآن' || c.live === 'جاري التسجيل الآن' ? ' ty' : ''}"${c.live ? '' : ' hidden'}>${c.live || 'متصل الآن'}</span>${icons}${badge}</div></div>`;
+  const av = avatar(c.name, '', c.other), awrap = el('div', 'avs'); awrap.append(av); awrap.insertAdjacentHTML('beforeend', `<i class="ck">${svg('check')}</i>`);
   li.querySelector('.avh').replaceWith(awrap);
   li.querySelector('.nm').textContent = c.name;
   li.querySelector('.tm').textContent = c.at ? listTime(c.at) : '';
-  const pv = li.querySelector('.pv > span:last-child'); pv.textContent = c.draft || c.last || 'ابدأ الكلام'; pv.dir = 'auto';
+  const pv = li.querySelector('.pv > span:last-child'); pv.textContent = c.draft || c.last || 'ابدأ الكلام'; pv.dir = 'rtl';
   return li;
 }
 
