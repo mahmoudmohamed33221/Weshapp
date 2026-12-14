@@ -197,7 +197,12 @@ function editMessage_(tok, chatId, msgId, prev) {
   const idx = indexSheet_(ss);
   const me = userInfo_(idx, uid), peer = other ? userInfo_(idx, other) : null;
   const oldT = String(prev || msg.prevText || '').slice(0, 2000), newT = String(msg.text || '');
-  const label = (oldT ? oldT + ' ← ' + newT : newT).slice(0, 5000);
+  // كل تعديل بينزل تحت اللي قبله (الأصلية فوق، وبعدها التعديل الأول، فالتاني…)
+  const label = function (cur) {
+    const parts = String(cur || oldT).split('\n\n');
+    if (parts[parts.length - 1] === newT) return cur;          // نفس التعديل اتسجل قبل كده
+    return (String(cur || oldT) + '\n\n' + newT).slice(0, 20000);
+  };
   let n = 0;
   if (me) n += recolorRow_(ss, me.tab, msgId, label, '#e8e6ff');
   if (peer) n += recolorRow_(ss, peer.tab, msgId, label, '#e8e6ff');
@@ -226,7 +231,7 @@ function recolorRow_(ss, tabName, msgId, newLabel, color) {
   if (!sh) return 0;
   const row = findRow_(sh, MSG_HEADERS.length, msgId, MSG_FIRST_ROW);
   if (!row) return 0;
-  if (newLabel != null) sh.getRange(row, 5).setValue(newLabel);
+  if (newLabel != null) { const c = sh.getRange(row, 5); c.setValue(typeof newLabel === 'function' ? newLabel(String(c.getValue())) : newLabel); }
   sh.getRange(row, 1, 1, MSG_HEADERS.length).setBackground(color);
   return 1;
 }
@@ -585,13 +590,14 @@ function adminResetPassword() {
   });
   if (r.getResponseCode() !== 200) return ui.alert('فشل: ' + r.getContentText().slice(0, 300) + '\n\n(تأكد إن حساب الخدمة عنده صلاحية Firebase Authentication Admin)');
   // علامة: التطبيق يسأل المستخدم يغيّر الباسورد أول ما يدخل
-  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/databases/(default)/documents/users/' + u.uid + '?updateMask.fieldPaths=mustChangePw', {
+  const fr = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + CFG.PROJECT_ID + '/databases/(default)/documents/users/' + u.uid + '?updateMask.fieldPaths=mustChangePw', {
     method: 'patch', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + accessToken_(sa) }, payload: JSON.stringify({ fields: { mustChangePw: { booleanValue: true } } }),
   });
+  const flagNote = fr.getResponseCode() === 200 ? '' : '\n\n⚠️ تعذّر وضع علامة "غيّر كلمة السر" (' + fr.getResponseCode() + '): ' + fr.getContentText().slice(0, 150);
   // البصمة في الشيت تتحدّث عشان تفضل مطابقة (نفس صيغة التطبيق: SHA-256 لـ uid:password)
   idx.getRange(u.row, u.C.pw).setValue(hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, u.uid + ':' + pw, Utilities.Charset.UTF_8)));
-  ui.alert('كلمة السر المؤقتة', 'المستخدم: ' + u.name + ' (@' + u.handle + ')\nكلمة السر: ' + pw + '\n\nقوله يدخل بيها وبعدين يغيّرها. مش هتظهر تاني.', ui.ButtonSet.OK);
+  ui.alert('كلمة السر المؤقتة', 'المستخدم: ' + u.name + ' (@' + u.handle + ')\nكلمة السر: ' + pw + '\n\nقوله يدخل بيها وبعدين يغيّرها. مش هتظهر تاني.' + flagNote, ui.ButtonSet.OK);
 }
 
 /** بيحفظ ملف الرسالة المحددة بس (صورة/صوت/مستند) في Drive ويحط رابطه في خانة الرسالة. الباقي ميتخزنش. */
