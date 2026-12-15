@@ -161,6 +161,7 @@ function userTab_(ss, u) {
 function msgLabel_(msg) {
   if (msg.deleted) return 'تم حذف هذه الرسالة';
   if (msg.kind === 'image') return '📷 ' + (msg.text || 'صورة');
+  if (msg.kind === 'video') return '🎥 ' + (msg.text || 'فيديو');
   if (msg.kind === 'audio') return '🎤 رسالة صوتية';
   if (msg.kind === 'doc') return '📎 ' + (msg.text || 'مستند');
   if (msg.kind === 'loc') return '📍 موقع: ' + (msg.text || '');
