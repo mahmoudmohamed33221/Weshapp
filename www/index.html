@@ -85,7 +85,7 @@
   <button data-t="chats" class="on"><span class="ic"><i data-i="chat"></i><b id="nbadge" hidden></b></span>الرسائل</button>
   <button data-t="status" data-x="1"><span class="ic"><i data-i="status"></i></span>الحالات</button>
   <button data-t="calls"><span class="ic"><i data-i="call"></i></span>المكالمات</button>
-  <button data-t="settings"><span class="ic"><i data-i="gear"></i></span>الإعدادات</button>
+  <button data-t="settings"><span class="ic" id="navme"><i data-i="gear"></i></span>أنت</button>
  </nav>
 </section>
 <section id="chat" hidden>
@@ -101,6 +101,7 @@
  <div id="cbody" data-bg="waves">
   <div class="mwrap">
    <div id="msgs"><div id="mlist"></div></div>
+   <div id="dpf" class="dp" hidden><span></span></div>
    <button id="down" aria-label="آخر الرسائل" hidden><i data-i="down"></i><b id="dcnt" hidden></b></button>
   </div>
   <div id="rp" hidden><div class="rq"></div><button id="rpx" class="ib" aria-label="إلغاء الرد" data-i="close"></button></div>
@@ -122,7 +123,7 @@
   <div id="emoji" hidden></div>
  </div>
 </section>
-<input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="fgal" accept="image/*" multiple hidden><input type="file" id="fdoc" hidden>
+<input type="file" id="fcam" accept="image/*,video/*" capture="environment" hidden><input type="file" id="fgal" accept="image/*,video/*" multiple hidden><input type="file" id="fdoc" hidden>
 <div id="nm" class="modal" hidden><div class="card">
  <h3>محادثة جديدة</h3>
  <input id="nin" dir="ltr" autocapitalize="none" autocomplete="off" placeholder="رقم التليفون أو الـID">
@@ -133,4 +134,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="guard.js"></script>
-<script src="config.js"></script><script src="lib.js"></script><script src="ui.js"></script><script src="media.js"></script><script src="calls.js"></script><script src="app.js"></script><script src="extras.js"></script><script src="settings.js"></script></body></html>
+<script src="config.js"></script><script src="lib.js"></script><script src="ui.js"></script><script src="media.js"></script><script src="calls.js"></script><script src="app.js"></script><script src="editor.js"></script><script src="extras.js"></script><script src="settings.js"></script></body></html>
