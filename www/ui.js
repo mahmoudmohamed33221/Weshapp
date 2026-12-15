@@ -43,7 +43,39 @@ const ICONS = {
   missed: 'M19.59 7 12 14.59 6.41 9H11V7H3v8h2v-4.59l7 7 9-9z',
   unarchive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 10.5 17.5 16H14v2h-4v-2H6.5zM5.12 5l.81-1h12l.94 1H5.12z',
 };
-const svg = (n, c) => `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+const ICONS_S = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.500-3.500"/>',
+  dots: '<circle cx="12" cy="5" r="1.600" fill="currentColor"/><circle cx="12" cy="12" r="1.600" fill="currentColor"/><circle cx="12" cy="19" r="1.600" fill="currentColor"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.700 7.100L4 20.500l1.400-4.600A8 8 0 1 1 21 12z"/>',
+  status: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.400 2.700"/><circle cx="12" cy="12" r="3.600"/>',
+  call: '<path d="M22 16.900v3a2 2 0 0 1-2.200 2 19.800 19.800 0 0 1-8.600-3.100 19.500 19.500 0 0 1-6-6A19.800 19.800 0 0 1 2.100 4.200 2 2 0 0 1 4.100 2h3a2 2 0 0 1 2 1.700c.1 1 .4 1.900.7 2.800a2 2 0 0 1-.5 2.100L8.100 9.900a16 16 0 0 0 6 6l1.300-1.300a2 2 0 0 1 2.100-.4c.9.300 1.800.6 2.800.7a2 2 0 0 1 1.700 2z"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.500l5-3v9l-5-3"/>',
+  camera: '<path d="M14.500 4h-5L7.700 6.500H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.700z"/><circle cx="12" cy="13" r="3.500"/>',
+  clip: '<path d="M21.400 11.100l-9.200 9.200a6 6 0 0 1-8.500-8.500l9.200-9.200a4 4 0 0 1 5.700 5.700l-9.200 9.200a2 2 0 0 1-2.800-2.800l8.500-8.500"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  emoji: '<circle cx="12" cy="12" r="9"/><path d="M8.500 14c.9 1.200 2 1.800 3.500 1.800s2.600-.6 3.500-1.800"/><path d="M9 9.500h.01M15 9.500h.01" stroke-width="2.600"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.500" cy="8.500" r="1.500"/><path d="M21 15l-5-5L5 21"/>',
+  pen: '<path d="M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01" stroke-width="2.200"/>',
+  reply: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  star: '<path d="M12 2l3.100 6.300 6.900 1-5 4.800 1.200 6.900-6.200-3.200-6.200 3.200L7 14.100 2 9.300l6.900-1z"/>',
+  pin: '<path d="M12 17v5M9 10.800a2 2 0 0 1-1.100 1.800l-1.800.9A2 2 0 0 0 5 15.200V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.100-1.800l-1.800-.9A2 2 0 0 1 15 10.800V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="M5.600 5.600l12.800 12.800"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.300 21a1.900 1.900 0 0 0 3.400 0"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  play: '<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>',
+};
+ICONS.plus = '';
+const svg = (n, c) => ICONS_S[n] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${c ? ` class="${c}"` : ''} aria-hidden="true">${ICONS_S[n]}</svg>` : `<svg viewBox="0 0 24 24"${c ? ` class="${c}"` : ''} aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const paintIcons = (root = document) => root.querySelectorAll('[data-i]:not([data-p])').forEach(e => { e.innerHTML = svg(e.dataset.i); e.dataset.p = 1; });
 
 // علامات الإرسال (منقولة بالظبط من صيدلية عوف): p = ساعة (لسه بيتبعت)، f = فشل، 1 = ✓، 2 = ✓✓ وصلت، r = ✓✓ زرقا (اتقرت)
@@ -58,13 +90,15 @@ const tick = s => TICKS[s] || TICKS[1];
 
 // صورة بالحرف الأول بلون ثابت لكل اسم
 const AVG = [['#12b8f0','#1fe6a0'],['#8b7bff','#12b8f0'],['#ff7eb3','#ffb86b'],['#ffd166','#1fe6a0'],['#ff8a65','#ffc371'],['#4dd0e1','#7c8cff']];
+var AVBLK = null;  // app.js: uid ← true لو الشخص ده حاظرني (الصورة بتتحوّل لعلامة ✕ حمرا)
 var AVOF = null;   // app.js بتحط فيها دالة: uid ← صورة الشخص (لو عنده)
 const paintAv = (d, name, uid) => {
   const n = String(name || '').trim(), h = Array.from(n).reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7), g = AVG[h % AVG.length];
   const v = (uid && AVOF && AVOF(uid)) || '';
-  d.style.removeProperty('background-image'); d.classList.remove('ph');
+  d.style.removeProperty('background-image'); d.classList.remove('pho', 'blkx');
+  if (uid && AVBLK && AVBLK(uid)) { d.style.setProperty('--g', 'linear-gradient(#3a1216,#3a1216)'); d.textContent = '✕'; d.classList.add('blkx'); return; }
   d.style.setProperty('--g', `linear-gradient(135deg,${g[0]},${g[1]})`); d.textContent = Array.from(n)[0] || '?';
-  if (v.startsWith('i:')) { d.textContent = ''; d.classList.add('ph'); d.style.backgroundImage = `url("${v.slice(2)}")`; }
+  if (v.startsWith('i:')) { d.textContent = ''; d.classList.add('pho'); d.style.backgroundImage = `url("${v.slice(2)}")`; }
   else if (v.startsWith('c:')) { const c = v.slice(2); d.style.setProperty('--g', `linear-gradient(${c},${c})`); }
   else if (v.startsWith('e:')) { const p = v.slice(2).split('|'); { const c = p[1] || '#2c3438'; d.style.setProperty('--g', `linear-gradient(${c},${c})`); } d.textContent = p[0]; d.classList.add('em'); }
 };
@@ -115,7 +149,7 @@ function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ملخص قصير للرسالة (للرد وقائمة المحادثات)
-const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === 'image' ? '📷 ' + (m.text ? String(m.text).slice(0, 50) : 'صورة') : m.kind === 'audio' ? '🎤 رسالة صوتية' + (m.dur ? ' (' + dur(m.dur) + ')' : '') : m.kind === 'doc' ? '📎 ' + (m.text || 'مستند') : m.kind === 'loc' ? '📍 موقع' : m.kind === 'call' ? '📞 مكالمة' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 80);
+const snip = m => m.deleted ? 'تم حذف هذه الرسالة' : m.kind === 'image' ? '📷 ' + (m.text ? String(m.text).slice(0, 50) : 'صورة') : m.kind === 'video' ? '🎥 ' + (m.text ? String(m.text).slice(0, 50) : 'فيديو') : m.kind === 'audio' ? '🎤 رسالة صوتية' + (m.dur ? ' (' + dur(m.dur) + ')' : '') : m.kind === 'doc' ? '📎 ' + (m.text || 'مستند') : m.kind === 'loc' ? '📍 موقع' : m.kind === 'call' ? '📞 مكالمة' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 80);
 
 // شكل الموجة الصوتية
 const bars = (pk, n) => { let o = ''; const a = pk && pk.length ? pk : null; for (let i = 0; i < n; i++) { const v = a ? a[Math.min(a.length - 1, Math.floor(i * a.length / n))] : 30 + ((i * 37) % 50); o += `<i style="height:${Math.max(12, Math.min(100, v))}%"></i>`; } return o; };
@@ -145,6 +179,7 @@ function buildBubble(m, o) {
   if (m.rp) {
     const q = el('div', 'rq'); q.dataset.rid = m.rp.id || '';
     q.innerHTML = `<b>${esc(m.rp.f === o.me ? 'أنت' : o.peerName)}</b><span></span>`; q.lastChild.textContent = m.rp.t || '';
+    rqThumb(q, m.rp, o.cid);
     b.append(q);
   }
   if (m.fwd) b.insertAdjacentHTML('afterbegin', '<div class="fw">↪ معاد توجيهها</div>');
@@ -156,6 +191,11 @@ function buildBubble(m, o) {
     const ar = Math.max(.6, Math.min(1.8, (m.w && m.h) ? m.w / m.h : 1)), w = Math.min(250, ar >= 1 ? 232 : Math.round(232 * ar + 40 * (1 - ar)));
     b.classList.add('img'); if (m.text) b.classList.add('hascap');
     b.insertAdjacentHTML('beforeend', `<div class="im" style="aspect-ratio:${ar.toFixed(3)};width:${w}px"><div class="sk"></div><img alt="" draggable="false"><div class="up"><i class="spin"></i></div></div>`);
+    if (m.text) { const c = el('div', 'tx cap'); c.dir = 'auto'; c.append(linkify(m.text)); b.append(c); }
+  } else if (m.kind === 'video') {
+    const ar = Math.max(.6, Math.min(1.8, (m.w && m.h) ? m.w / m.h : 1)), w = Math.min(250, ar >= 1 ? 232 : Math.round(232 * ar + 40 * (1 - ar)));
+    b.classList.add('img', 'vidb'); if (m.text) b.classList.add('hascap');
+    b.insertAdjacentHTML('beforeend', `<div class="im" style="aspect-ratio:${ar.toFixed(3)};width:${w}px"><div class="sk"></div><video class="vd" playsinline preload="metadata" controls></video><div class="up"><i class="spin"></i></div></div>`);
     if (m.text) { const c = el('div', 'tx cap'); c.dir = 'auto'; c.append(linkify(m.text)); b.append(c); }
   } else if (m.kind === 'doc') {
     b.classList.add('docb');
@@ -193,6 +233,11 @@ function buildBubble(m, o) {
 /* msgs: [{key,id,cli,text,kind,from,at:Date,pending,fail,deleted,react,rp,fid,local,...}]
  * o: {me, peerName, peerRead, delivered, unreadN, hook(m,row), cache: Map}
  * بنرجّع fragment، والعناصر القديمة بتتنقل زي ما هي (بدون إعادة بناء) */
+function rqThumb(q, rp, cid) {
+  cid = rp && rp.cid || cid; if (!rp || !rp.fid || !cid || (rp.k !== 'image' && !rp.cid) || !window.WS || !WS.MS) return;
+  const t = el('i', 'rqt'); q.classList.add('hasT'); q.append(t);
+  WS.MS.get(cid, rp.fid, rp.mime || 'image/jpeg').then(r => { t.style.backgroundImage = 'url(' + r.url + ')'; }).catch(() => { t.textContent = '📷'; });
+}
 function buildMessages(msgs, o) {
   const f = document.createDocumentFragment(), cache = o.cache;
   let firstUn = -1;
@@ -201,7 +246,7 @@ function buildMessages(msgs, o) {
   let prev = null;
   msgs.forEach((m, i) => {
     const newDay = !prev || dayDiff(m.at, prev.at) !== 0;
-    if (newDay) f.append(el('div', 'dp', `<span>${dayLabel(m.at)}</span>`));
+    if (newDay) { const dp = el('div', 'dp', `<span>${dayLabel(m.at)}</span>`); dp.dataset.at = m.at.getTime(); f.append(dp); }
     const un = i === firstUn;
     if (un) f.append(el('div', 'ud', o.unreadN === 1 ? 'رسالة غير مقروءة' : o.unreadN === 2 ? 'رسالتين غير مقروءتين' : `${num(o.unreadN)} ${o.unreadN < 11 ? 'رسائل' : 'رسالة'} غير مقروءة`));
     const mine = m.from === o.me, sig = sigOf(m);
@@ -212,7 +257,7 @@ function buildMessages(msgs, o) {
       if (o.hook && m.kind !== 'call' && !m.deleted) o.hook(m, row);
     }
     live.add(m.key);
-    const row = ent.row;
+    const row = ent.row; row.dataset.at = m.at.getTime();
     row.classList.toggle('g', newDay || un || !prev || prev.from !== m.from || prev.kind === 'call');
     if (mine && m.kind !== 'call' && !m.deleted) {
       const st = m.fail ? 'f' : m.pending ? 'p' : o.peerRead >= m.at.getTime() ? 'r' : o.delivered >= m.at.getTime() ? '2' : '1';
