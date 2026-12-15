@@ -16,11 +16,13 @@
   W.msgActions.push(
     { id: 'edit', icon: 'pen', label: 'تعديل', show: m => m.from === W.me().uid && m.kind === 'text' && m.id && !m.pending && now() - m.at.getTime() < 15 * 60000,
       run: (m, c) => {
-        const s = sheet('<textarea class="edt" rows="4" maxlength="5000"></textarea><div class="row"><button data-s="1">حفظ</button></div>', e => {
-          if (!e.target.closest('[data-s]')) return; const t = s.querySelector('textarea').value.trim(); if (!t) return;
-          Media.popLayer(); c.ref.collection('messages').doc(m.id).update({ text: t, edited: firebase.firestore.FieldValue.increment(1) }).then(() => W.sync({ action: 'editmsg', chatId: c.id, msgId: m.id, prev: m.text })).catch(W.fail);
-        });
-        const ta = s.querySelector('textarea'); ta.value = m.text; setTimeout(() => ta.focus(), 250);
+        // شاشة تعديل زي واتساب: هيدر "تعديل الرسالة" + السهم يمين + فقاعة الرسالة + خانة نص وزرار ✓ أخضر
+        const v = E('div', 'wlay edtl', `<div class="eh"><button class="ib" data-a="x" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button><b>تعديل الرسالة</b></div><div class="eb2"><div class="bub"></div></div><div class="ef"><div class="efd"><textarea rows="1" maxlength="5000" placeholder="عدّل رسالتك"></textarea></div><button class="ok" data-a="ok" aria-label="حفظ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.500 7"/></svg></button></div>`);
+        const ta = v.querySelector('textarea'); ta.value = m.text; v.querySelector('.bub').textContent = m.text; v.querySelector('.bub').dir = 'auto';
+        const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 150) + 'px'; }; ta.oninput = () => { fit(); v.querySelector('.bub').textContent = ta.value || ' '; }; 
+        const save = () => { const t = ta.value.trim(); if (!t) return; Media.popLayer(); if (t === m.text) return; c.ref.collection('messages').doc(m.id).update({ text: t, edited: firebase.firestore.FieldValue.increment(1) }).then(() => W.sync({ action: 'editmsg', chatId: c.id, msgId: m.id, prev: m.text })).catch(W.fail); };
+        v.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'x') Media.popLayer(); else save(); });
+        Media.pushLayer(v); fit(); setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 250);
       } },
     { id: 'fwd', icon: 'send', label: 'تحويل', show: m => !m.once && ['text', 'image', 'audio'].includes(m.kind),
       run: (m, c) => {
@@ -103,7 +105,7 @@
   }
   // حالة لسه متبعتتش للسيرفر (at لسه فاضي) بتظهر برضه بوقت الجهاز، فمتختفيش لحظة النشر
   const tmo = s => s.at && s.at.toMillis ? s.at.toMillis() : (s.cat || now());
-  const alive = () => [...sts.values()].filter(s => s.exp > now()).sort((a, b) => tmo(a) - tmo(b));
+  const alive = () => [...sts.values()].filter(s => s.exp > now() && (() => { const me = W.me(); if (!me || s.uid === me.uid) return true; if ((((W.chatMeta.get([me.uid, s.uid].sort().join('_')) || {}).blocked) || {})[s.uid]) return false; return (!s.allow || s.allow.includes(me.uid)) && !(s.deny || []).includes(me.uid); })()).sort((a, b) => tmo(a) - tmo(b));
   const stErr = e => { const c = e && (e.code || e.message) || ''; return c === 'permission-denied' ? 'الحالة اترفضت: انشر Rules الجديدة (firestore.rules) في Firebase' : c === 'app/timeout' ? 'النت بطيء، الحالة لسه بتترفع' : c === 'app/too-big' ? 'الملف كبير' : 'تعذّر نشر الحالة: ' + c; };
 
   // حلقة مقسّمة بعدد الحالات: الجديدة بلون التطبيق والمشاهَدة رمادي
@@ -148,7 +150,7 @@
   // =====================================================================
   //  إضافة حالة: المعرض / الكاميرا / فيديو  ->  محرر (رسم/أشكال/نص)  ->  نشر
   // =====================================================================
-  const PLUS = '<svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>';
+  const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3l1.5-2h6l1.5 2h1.5"/><path d="M20 12v5.5a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.500v-9"/><circle cx="12" cy="13" r="3.200"/><path d="M19 3v5M16.500 5.500h5"/></svg>';
   function addSheet() {
     sheet(`<div class="ops grid"><button data-o="g"><span class="oi t">${svg('image')}</span>المعرض</button><button data-o="c"><span class="oi g">${svg('camera')}</span>الكاميرا</button><button data-o="v"><span class="oi c">${svg('video')}</span>فيديو</button></div>`, e => {
       const b = e.target.closest('[data-o]'); if (!b) return; Media.popLayer();
@@ -158,10 +160,19 @@
   function pick(mode) {
     const i = E('input'); i.type = 'file'; i.hidden = true;
     i.accept = mode === 'g' ? 'image/*,video/*' : mode === 'v' ? 'video/*' : 'image/*';
+    if (mode === 'g') i.multiple = true;
     if (mode === 'c' || mode === 'v') i.capture = 'environment';
     document.body.append(i);
-    i.onchange = () => { const f = i.files[0]; i.remove(); if (f) editor(f); };
+    i.onchange = () => { const f = Array.from(i.files || []); i.remove(); if (f.length) statusEdit(f, mode === 'g'); };
     i.click();
+  }
+  function statusEdit(files, multi) {
+    WEdit.open({ files, multi: true, onDone: async (res) => {
+      W.toast('جاري رفع الحالة…');
+      for (const r of res) {
+        try { await postStatus(r.kind === 'video' ? { kind: 'video', w: r.w, h: r.h, dur: r.dur, ...(r.cap ? { cap: r.cap } : {}) } : { kind: 'image', w: r.w, h: r.h, ...(r.cap ? { cap: r.cap } : {}) }, r.blob); } catch (e) { W.toast(stErr(e)); }
+      }
+    } });
   }
   const VMAX = 30, VSIDE = 640;
   const even = n => Math.max(2, Math.round(n / 2) * 2);
@@ -279,7 +290,7 @@
     Media.pushLayer(v, () => { clean(); removeEventListener('resize', layout); });
   }
   async function postStatus(data, blob) {
-    const me = W.me(), ref = db.collection('statuses').doc(), doc = { uid: me.uid, name: W.prof().name, at: W.now(), cat: now(), exp: now() + SLIFE, viewers: {}, ...data };
+    const me = W.me(), ref = db.collection('statuses').doc(), doc = { uid: me.uid, name: W.prof().name, ...(() => { const a = W.audOf('st'); const o = {}; if (a.allow) o.allow = a.allow; if (a.deny) o.deny = a.deny; return o; })(), at: W.now(), cat: now(), exp: now() + SLIFE, viewers: {}, ...data };
     if (blob) { doc.fid = Media.fid(); await W.MS.put('statuses/' + ref.id, me.uid, doc.fid, blob); }
     await Promise.race([ref.set(doc), new Promise((_, no) => setTimeout(() => no({ code: 'app/timeout' }), 25000))]);
     W.toast('اتنشرت الحالة ✓'); subscribeStatuses(); renderStatus();
@@ -298,9 +309,9 @@
   function fitText(p, box) { let fs = 30; p.style.fontSize = fs + 'px'; requestAnimationFrame(() => { while (fs > 14 && p.scrollHeight > box.clientHeight - 8) { fs -= 2; p.style.fontSize = fs + 'px'; } }); }
   function viewer(items, name, own) {
     let i = items.findIndex(s => !(s.viewers || {})[W.me().uid]); if (own || i < 0) i = 0;
-    const v = E('div', 'wlay stv', `<div class="bars"></div><div class="hd"><div class="who2"></div><b></b><span class="eye"></span><button class="vc" data-a="x">${svg('close')}</button></div><div class="body"></div>${own ? `<div class="ft"><button data-a="v">👁 المشاهدين</button><button data-a="d" class="bad">${svg('trash')}</button></div>` : ''}`);
+    const v = E('div', 'wlay stv', `<div class="bars"></div><div class="hd"><div class="who2"></div><b></b><span class="eye"></span><button class="vc" data-a="x">${svg('close')}</button></div><div class="body"></div>${!own ? `<div class="rpl"><button data-a="q1">👍</button><button data-a="q2">❤️</button><input type="text" placeholder="رد" enterkeyhint="send" autocomplete="off"><button data-a="rs" class="rps" aria-label="إرسال">${svg('send')}</button></div>` : ''}${own ? `<div class="ft"><button data-a="v">👁 المشاهدين</button><button data-a="d" class="bad">${svg('trash')}</button></div>` : ''}`);
     let timer = null, t0 = 0, left = 5000, paused = false;
-    v.querySelector('.who2').append(avatar(name, 'sm')); v.querySelector('.hd b').textContent = own ? 'حالتي' : name;
+    v.querySelector('.who2').append(avatar(name, 'sm', own ? W.me().uid : items[0].uid)); v.querySelector('.hd b').textContent = own ? 'حالتي' : name;
     let vid = null;
     const stop = () => { clearInterval(timer); if (vid) { try { vid.pause(); } catch (e) {} vid = null; } };
     const go = n => { if (n < 0) n = 0; if (n >= items.length) return Media.popLayer(); i = n; show(); };
@@ -321,15 +332,24 @@
           seg.style.width = Math.min(100, cur.currentTime / d * 100) + '%'; if (cur.ended || (cur.currentTime >= d && cur.readyState > 0)) go(i + 1); }, 80); return; }
       timer = setInterval(() => { if (paused) { t0 = now() - (5000 - left); return; } const p = (now() - t0) / 5000; left = 5000 - (now() - t0); seg.style.width = Math.min(100, p * 100) + '%'; if (p >= 1) go(i + 1); }, 60);
     }
+    { const ri = v.querySelector('.rpl input'); if (ri) { ri.onfocus = () => { paused = true; }; ri.onblur = () => { paused = false; }; ri.onkeydown = e => { if (e.key === 'Enter') v.querySelector('.rps').click(); }; } }
     let holdT = 0, held = false;
-    v.addEventListener('pointerdown', () => { clearTimeout(holdT); holdT = setTimeout(() => { held = true; paused = true; v.classList.add('held'); }, 220); });
+    v.addEventListener('pointerdown', e0 => { if (e0.target.closest('.rpl')) return; clearTimeout(holdT); holdT = setTimeout(() => { held = true; paused = true; v.classList.add('held'); }, 220); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => v.addEventListener(n, () => { clearTimeout(holdT); if (held) { paused = false; v.classList.remove('held'); setTimeout(() => { held = false; }, 80); } }));
     v.addEventListener('click', e => {
       if (held) return;
+      if (e.target.closest('.rpl input')) return;
       const a = e.target.closest('[data-a]');
       if (a) { if (a.dataset.a === 'x') Media.popLayer();
         else if (a.dataset.a === 'd') { const s = items[i]; Media.popLayer(); db.doc('statuses/' + s.id).delete().then(() => { if (s.fid) W.MS.del('statuses/' + s.id, s.fid); sts.delete(s.id); renderStatus(); }).catch(W.fail); }
-        else if (a.dataset.a === 'v') { const vs = Object.keys(items[i].viewers || {}); sheet('<h4 class="sht">المشاهدين</h4><ul class="pick">' + (vs.length ? vs.map(u => `<li>${esc(nameOf(u) || 'مستخدم')}</li>`).join('') : '<li class="none">لسه محدش شاف</li>') + '</ul>'); }
+        else if (a.dataset.a === 'v') { const vm = items[i].viewers || {}, vs = Object.keys(vm).sort((p, q) => (+vm[q] || 0) - (+vm[p] || 0));
+          const sh = sheet('<h4 class="sht">المشاهدين <small>' + vs.length + '</small></h4><ul class="vwl">' + (vs.length ? vs.map(u => `<li data-u="${esc(u)}"><i></i><span><b>${esc(nameOf(u) || 'مستخدم')}</b><small>${esc(+vm[u] ? new Date(+vm[u]).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : '')}</small></span></li>`).join('') : '<li class="none">لسه محدش شاف</li>') + '</ul>');
+          document.querySelectorAll('.vwl li[data-u]').forEach(li => li.querySelector('i').replaceWith(avatar(nameOf(li.dataset.u) || '؟', 'sm', li.dataset.u))); }
+        else if (a.dataset.a === 'q1' || a.dataset.a === 'q2' || a.dataset.a === 'rs') {
+          const inp = v.querySelector('.rpl input'), s0 = items[i], txt = a.dataset.a === 'q1' ? '👍' : a.dataset.a === 'q2' ? '❤️' : inp.value.trim(); if (!txt) return;
+          const rp = { id: s0.id, f: s0.uid, k: 'status', t: 'حالة · ' + (s0.kind === 'text' ? String(s0.text || '').slice(0, 40) : s0.kind === 'video' ? '🎬 فيديو' : '📷 صورة'), cid: 'statuses/' + s0.id };
+          if (s0.kind === 'image' && s0.fid) { rp.fid = s0.fid; rp.mime = 'image/jpeg'; }
+          inp.value = ''; inp.blur(); paused = false; W.replyStatus(s0.uid, name, txt, rp).then(ok => { if (ok) W.toast('تم إرسال ردك'); }); }
         return; }
       const x = e.clientX / innerWidth; go(x < .4 ? i + 1 : x > .6 ? i - 1 : i);      // يسار = التالي (عربي)
     });
@@ -429,7 +449,8 @@
     if (!c) return;
     const meta = () => W.chatMeta.get(c.id) || {}, act = id => W.chatActions.find(z => z.id === id);
     const info = (meta().info || {})[c.other] || {}, hint = W.HINT[c.other] || {};
-    const phone = fmtPhone(info.phone || hint.phone), handle = info.handle || hint.handle || '';
+    const theyBlk = !!((meta().blocked || {})[c.other]);
+    const phone = theyBlk ? '' : fmtPhone(info.phone || hint.phone), handle = info.handle || hint.handle || '';
     const imgs = (c.list || []).filter(m => m.kind === 'image' && !m.once && !m.deleted && (m.local || m.fid)).slice().reverse();
     const links = (c.list || []).filter(m => m.kind === 'text' && !m.deleted && /https?:\/\/|www\./i.test(m.text || '')).length;
     const voices = (c.list || []).filter(m => m.kind === 'audio' && !m.deleted).length;
@@ -469,6 +490,7 @@
       v.querySelector('.ttlv').textContent = ttlName();
       const bl = act('block'); v.querySelector('.blk').textContent = bl ? (typeof bl.label === 'function' ? bl.label(c) : bl.label) + ' ' + c.name : '';
     };
+    if (theyBlk) v.querySelectorAll('.acts [data-a=a],.acts [data-a=v]').forEach(b => { b.classList.add('off'); b.disabled = true; });
     paint(); const iv = setInterval(paint, 1000);
     v.addEventListener('click', e => {
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
@@ -486,6 +508,34 @@
     });
     Media.pushLayer(v, () => clearInterval(iv));
   };
+
+
+  // =====================================================================
+  //  بطاقة الشخص المنبثقة (زي واتساب): بتظهر لما تدوس على صورته في قايمة الدردشات
+  // =====================================================================
+  const bigAv = uid => { const v = (typeof AVOF === 'function' && AVOF(uid)) || ''; return v.startsWith('i:') ? v.slice(2) : ''; };
+  W.viewPhoto = url => { if (url) Media.view(url); };
+  W.profileCard = (uid, name) => {
+    const me = W.me(), id = [me.uid, uid].sort().join('_'), meta = W.chatMeta.get(id) || {}, theyBlk = !!((meta.blocked || {})[uid]);
+    const ic = n => svg(n);
+    const v = E('div', 'wlay pcard', `<div class="pc"><div class="pph"><div class="pa"></div><b class="pn"></b></div><div class="pbt"><button data-a="m" aria-label="رسالة">${ic('chat')}</button><button data-a="a" aria-label="اتصال صوتي">${ic('call')}</button><button data-a="v" aria-label="مكالمة فيديو">${ic('video')}</button><button data-a="i" aria-label="معلومات">${ic('info')}</button></div></div>`);
+    const a = avatar(name, 'xl', uid); v.querySelector('.pa').append(a); v.querySelector('.pn').textContent = name;
+    if (theyBlk) v.querySelectorAll('[data-a=a],[data-a=v]').forEach(b => { b.disabled = true; b.classList.add('off'); });
+    v.addEventListener('click', e => {
+      if (e.target === v) return Media.popLayer();
+      if (e.target.closest('.pa')) { const u = theyBlk ? '' : bigAv(uid); if (u) { W.viewPhoto(u); } return; }
+      const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const k = b.dataset.a;
+      Media.popLayer();
+      if (k === 'm') setTimeout(() => W.open(uid, name), 80);
+      else if (k === 'a' || k === 'v') Calls.start(uid, name, k === 'a' ? 'audio' : 'video');
+      else if (k === 'i') setTimeout(() => { const st = W.store.get(id); W.contact({ id, ref: W.db.doc('chats/' + id), other: uid, name, list: (st && st.msgs) || [] }); }, 80);
+    });
+    Media.pushLayer(v);
+  };
+  { const L = document.getElementById('list'); if (L) L.addEventListener('click', e => {
+    const av = e.target.closest('.ch .av[data-u]'); if (!av || document.querySelector('#list .ch.sel') || document.body.classList.contains('selmode')) return;
+    e.stopPropagation(); e.preventDefault(); W.profileCard(av.dataset.u, av.dataset.n || '');
+  }, true); }
 
   W.auth.onAuthStateChanged(u => { if (u) setTimeout(subscribeStatuses, 2500); else { stUn.forEach(f => f()); stUn = []; stKey = null; sts = new Map(); } });
   setInterval(() => { if (W.me()) subscribeStatuses(); }, 60000);
