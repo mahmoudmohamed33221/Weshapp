@@ -97,6 +97,18 @@
     if (io) io.observe(box); else go();
   };
 
+  Media.hookVideo = (m, row, ctx) => {
+    const box = row.querySelector('.im'); if (!box) return;
+    const vd = box.querySelector('video'), sk = box.querySelector('.sk'), up = box.querySelector('.up');
+    const show = src => { vd.onloadedmetadata = () => sk.classList.add('off'); vd.src = src; };
+    if (m.local) { show(m.local.url); if (m.pending && !m.fail) up.classList.add('on'); return; }
+    if (!m.fid) return;
+    const go = () => { queue(() => ctx.get(m.fid, m.mime || 'video/webm')).then(r => show(r.url)).catch(() => { sk.classList.add('err'); sk.textContent = 'اضغط لإعادة التحميل'; sk.onclick = e => { e.stopPropagation(); sk.classList.remove('err'); sk.textContent = ''; go(); }; }); };
+    box._go = go;
+    if (!io && root.IntersectionObserver) io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { io.unobserve(en.target); en.target._go && en.target._go(); } }), { rootMargin: '400px' });
+    if (io) io.observe(box); else go();
+  };
+
   // ---------- مشغّل الصوت ----------
   let curAudio = null;
   Media.stopAudio = () => { try { curAudio && curAudio.pause(); } catch (e) {} };
