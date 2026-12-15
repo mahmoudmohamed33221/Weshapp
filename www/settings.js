@@ -26,7 +26,7 @@
   // ---------- الحسابات المحظورة ----------
   const blockedPage = () => page('الحسابات المحظورة', c => {
     const me = W.me(); const rows = [];
-    W.chats().forEach(ch => { const o = ch.members.find(m => m !== me.uid), b = (W.chatMeta.get(ch.id) || {}).blocked || {}; if (b[me.uid]) rows.push({ o, id: ch.id, n: (ch.names || {})[o] || o }); });
+    W.chats().forEach(ch => { const o = (ch.members.find(m => m !== me.uid) || me.uid), b = (W.chatMeta.get(ch.id) || {}).blocked || {}; if (b[me.uid]) rows.push({ o, id: ch.id, n: (ch.names || {})[o] || o }); });
     if (!rows.length) return c.note('مفيش حد محظور.');
     c.group(rows.map(r => c.item(r.n, 'اضغط لإلغاء الحظر', () => W.confirmSheet('إلغاء حظر ' + r.n + '؟', 'إلغاء الحظر', () => W.db.doc('chats/' + r.id).update({ ['blocked.' + me.uid]: W.FV.delete() }).then(() => { W.toast('اتفك الحظر'); Media.popLayer(); }).catch(W.fail), false))));
   });
@@ -73,7 +73,7 @@
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); }; img.src = url;
   });
   const saveAv = async v => { try { await W.setAvatar(v); W.toast(v ? 'اتغيّرت صورتك' : 'اتشالت الصورة'); } catch (e) { W.toast('مقدرتش أحفظ الصورة'); } };
-  const pickFile = (capture) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (capture) i.setAttribute('capture', 'user'); i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; try { await saveAv(await toAv(f)); } catch (e) { W.toast('الصورة دي مش مقروءة'); } }; i.click(); };
+  const pickFile = (capture, any) => { const i = document.createElement('input'); i.type = 'file'; i.accept = any ? '*/*' : 'image/*'; if (capture) i.setAttribute('capture', 'user'); i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; if (any && !/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name || '')) return W.toast('اختار ملف صورة'); try { await saveAv(await toAv(f)); } catch (e) { W.toast('الصورة دي مش مقروءة'); } }; i.click(); };
   const styleEditor = () => page('صورة بخلفية ملونة', c => {
     let col = AVC[3], em = '';
     const pv = document.createElement('div'); pv.className = 'av lg lt avpv'; c.body.append(pv);
@@ -84,28 +84,73 @@
   });
   const avatarPicker = () => {
     const d = document.createElement('div'); d.className = 'wlay sheet';
-    d.innerHTML = '<div class="sh"><i class="gr"></i><h4 class="sht">صورة الحساب</h4><div class="avopt"><button data-a="cam"><i>📷</i>كاميرا</button><button data-a="gal"><i>🖼️</i>المعرض</button><button data-a="file"><i>📁</i>الملفات</button><button data-a="sty"><i>🎨</i>لون أو إيموجي</button><button data-a="del" class="red"><i>🗑️</i>إزالة</button></div></div>';
+    const cur = W.prof().av || '', big = /^i:/.test(cur);
+    d.innerHTML = `<div class="sh"><i class="gr"></i><h4 class="sht">صورة الحساب</h4><div class="avopt">${big ? `<button data-a="view"><i>${svg('person')}</i>عرض الصورة</button>` : ''}<button data-a="cam"><i>${svg('camera')}</i>كاميرا</button><button data-a="gal"><i>${svg('image')}</i>المعرض</button><button data-a="file"><i>${svg('clip')}</i>الملفات</button><button data-a="sty"><i>${svg('pen')}</i>لون أو إيموجي</button>${cur ? `<button data-a="del" class="red"><i>${svg('trash')}</i>إزالة</button>` : ''}</div></div>`;
     d.addEventListener('click', e => {
       if (e.target === d) return Media.popLayer();
       const b = e.target.closest('[data-a]'); if (!b) return; Media.popLayer();
-      const a = b.dataset.a; if (a === 'cam') pickFile(true); else if (a === 'gal' || a === 'file') pickFile(false); else if (a === 'sty') setTimeout(styleEditor, 220); else if (a === 'del') saveAv('');
+      const a = b.dataset.a; if (a === 'cam') pickFile(true); else if (a === 'gal') pickFile(false); else if (a === 'file') pickFile(false, true); else if (a === 'view') setTimeout(() => Media.view(cur.slice(2)), 220); else if (a === 'sty') setTimeout(styleEditor, 220); else if (a === 'del') saveAv('');
     });
     Media.pushLayer(d);
   };
+
+  // ---------- الخصوصية: لكل معلومة جمهور (الكل / جهات اتصالي / لا أحد / ما عدا… / فلان وفلان فقط) ----------
+  const MODES = [['all', 'الجميع'], ['contacts', 'جهات اتصالي'], ['nobody', 'لا أحد'], ['except', 'جهات اتصالي ما عدا…'], ['only', 'مشاركة مع أشخاص محدّدين فقط…']];
+  const modeText = k => { const p = W.priv()[k] || { m: 'all', l: [] }, m = (MODES.find(x => x[0] === p.m) || MODES[0])[1]; return (p.m === 'except' || p.m === 'only') ? m.replace('…', '') + ' (' + (p.l || []).length + ')' : m; };
+  const audPage = (key, title, note) => page(title, c => {
+    const cur = W.priv()[key] || { m: 'all', l: [] }; let m = cur.m, l = new Set(cur.l || []);
+    const g = document.createElement('div'); g.className = 'grp'; c.body.append(g);
+    const pk = document.createElement('div'); pk.className = 'grp pkl'; c.body.append(pk);
+    const draw = () => {
+      g.innerHTML = MODES.map(x => `<button class="spi rad${m === x[0] ? ' on' : ''}" data-m="${x[0]}"><span><b>${esc(x[1])}</b></span><i class="rd"></i></button>`).join('');
+      pk.hidden = !(m === 'except' || m === 'only');
+      if (!pk.hidden) {
+        const ps = W.peers();
+        pk.innerHTML = '<p class="spn" style="margin:8px 12px 2px">' + (m === 'except' ? 'اختار اللي مش عايزهم يشوفوا:' : 'اختار اللي يشوفوا بس:') + '</p>' + (ps.length ? ps.map(p => `<button class="spi chk${l.has(p.uid) ? ' on' : ''}" data-u="${esc(p.uid)}"><i class="ck"></i><span><b>${esc(p.name)}</b></span></button>`).join('') : '<p class="spn">مفيش محادثات لسه تختار منها.</p>');
+      }
+    };
+    c.body.addEventListener('click', e => {
+      const r = e.target.closest('[data-m]'), u = e.target.closest('[data-u]');
+      if (r) { m = r.dataset.m; draw(); save(); } else if (u) { const id = u.dataset.u; l.has(id) ? l.delete(id) : l.add(id); u.classList.toggle('on'); save(); }
+    });
+    let t = 0; const save = () => { clearTimeout(t); t = setTimeout(() => { W.setPriv({ [key]: { m, l: [...l] } }).then(() => rep && rep()).catch(() => W.toast('مقدرتش أحفظ الإعداد')); }, 350); };
+    if (note) { const p = document.createElement('p'); p.className = 'spn'; p.textContent = note; c.body.append(p); }
+    draw();
+  });
+  const tog = (title, sub, key) => { const b = document.createElement('button'); b.className = 'spi'; const on = () => W.priv()[key] !== false;
+    b.innerHTML = `<span><b>${esc(title)}</b><small>${esc(sub)}</small></span><i class="sw${on() ? ' on' : ''}"></i>`;
+    b.onclick = () => { const v = !on(); b.querySelector('.sw').classList.toggle('on', v); W.setPriv({ [key]: v }).catch(() => W.toast('مقدرتش أحفظ الإعداد')); }; return b; };
+  let rep = null;
+  const privacyPage = () => page('الخصوصية', c => {
+    c.body.append(ro('رقمك المسجّل', W.prof().phone, 'تغيير الرقم من خلال الإدارة فقط'));
+    const sec = t => { const p = document.createElement('p'); p.className = 'spn sec'; p.textContent = t; c.body.append(p); };
+    sec('مين يقدر يشوف معلوماتي');
+    const row = (t, k, note) => { const b = c.item(t, modeText(k), () => { audPage(k, t, note); }); return b; };
+    const rows = [
+      row('آخر ظهور وأونلاين', 'ls', 'لو خبّيت آخر ظهورك مش هتشوف آخر ظهور حد تاني، ومش هيبان إنك متصل.'),
+      row('الصورة الشخصية', 'av', 'الناس اللي مش مسموح لهم هيشوفوا حرف اسمك بدل الصورة.'),
+      row('رقم الهاتف', 'ph', 'اللي مش مسموح لهم هيشوفوا الـID بس.'),
+      row('الحالات', 'st', 'بتتطبّق على الحالات اللي بتنزلها بعد التغيير.')
+    ];
+    c.group(rows);
+    const repaint = () => rows.forEach((b, n) => { b.querySelector('small') && (b.querySelector('small').textContent = modeText(['ls', 'av', 'ph', 'st'][n])); });
+    rep = repaint;
+    sec('الرسائل');
+    c.group([tog('إيصالات القراءة', 'لو اتقفلت مش هيعرفوا إنك قريت رسايلهم', 'rr'), tog('مؤشر الكتابة', 'يبيّن للطرف التاني إنك بتكتب أو بتسجّل', 'tp')]);
+    sec('الحماية');
+    c.group([c.item('الحسابات المحظورة', 'اللي حظرتهم', blockedPage), c.item('الرسائل ذاتية الاختفاء', 'بتتظبط لكل محادثة من ⋮ ← رسائل مؤقتة', () => W.toast('افتح محادثة ← ⋮ ← رسائل مؤقتة'))]);
+  });
 
   const ITEMS = [
     ['الاشتراكات', 'استكشاف مزايا مميزة', 'star', soon('الاشتراكات', 'مفيش اشتراكات حالياً، والتطبيق مجاني بكل مزاياه.')],
     ['الأجهزة المرتبطة', 'استخدام Weshapp على أجهزة أخرى', 'link', () => page('الأجهزة المرتبطة', c => { c.note('حسابك شغال على الجهاز ده. تقدر تدخل بنفس الحساب من جهاز تاني، ولتسجيل الخروج من هنا استخدم الزرار اللي في آخر الإعدادات.'); })],
     ['الحساب', 'الـID، كلمة السر، قفل التطبيق', 'lock', () => page('الحساب', c => {
       c.body.append(ro('اسم المستخدم', W.prof().name, 'تغييره من خلال الإدارة فقط'));
+      c.body.append(ro('رقم الهاتف', W.prof().phone, 'تغيير الرقم من خلال الإدارة فقط'));
       c.take(['sid', 'chpw', 'applock']);
       const lo = c.item('تسجيل الخروج', '', () => { Media.closeAll(); $('out').click(); }); lo.classList.add('red'); c.group([lo]);
     })],
-    ['الخصوصية', 'آخر ظهور، الحسابات المحظورة', 'person', () => page('الخصوصية', c => {
-      c.body.append(ro('رقمك المسجّل', W.prof().phone, 'تغيير الرقم من خلال الإدارة فقط'));
-      c.take(['hidepres', 'hidephone']);
-      c.group([c.item('الحسابات المحظورة', 'اللي حظرتهم', blockedPage), c.item('الرسائل ذاتية الاختفاء', 'بتتظبط لكل محادثة من ⋮ ← رسائل مؤقتة', () => W.toast('افتح محادثة ← ⋮ ← رسائل مؤقتة'))]);
-    })],
+    ['الخصوصية', 'مين يشوف صورتك وآخر ظهورك وحالاتك', 'person', privacyPage],
     ['القوائم', 'إدارة الأشخاص والمجموعات', 'archive', listsPage],
     ['الدردشات', 'المؤرشفة والمقفولة، نسخة احتياطية', 'chat', chatsPage],
     ['الشكل', 'سمة الدردشة وخلفيتها', 'image', () => page('الشكل', c => { c.take(['bgs']); c.note('تطبيق Weshapp بوضع داكن حالياً.'); })],
