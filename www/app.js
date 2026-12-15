@@ -48,6 +48,7 @@ function start() {
   const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 19C5.6 19 2 12 2 12a18 18 0 0 1 4.1-5M9.9 5.2A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M3 3l18 18"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
   // مزامنة مع شيت جوجل + إشعارات (السكربت بيتحقق من التوكن من Firestore)
   const sync = async body => {
+    if (me && body && body.chatId && body.chatId === me.uid + '_' + me.uid) return;   // رسايل لنفسك: مفيش إشعار
     if (!window.SHEET_URL || !auth.currentUser) return;
     for (let i = 0; i < 3; i++) {
       try {
@@ -211,6 +212,7 @@ function start() {
   const renderMe = () => {
     if (!prof) return;
     $('sname').textContent = prof.name; { const a = avatar(prof.name, 'lg', me.uid); $('sav').replaceWith(a); a.id = 'sav'; } $('sid').textContent = '@' + prof.handle + '  ✎'; $('sphone').textContent = '+' + prof.phone;
+    { const n = $('navme'); if (n) n.replaceChildren(avatar(prof.name, 'nv', me.uid)); }
   };
 
   // ---------- تعديل الـID ----------
@@ -257,8 +259,9 @@ function start() {
   const paintHidePres = () => { $('hidepres').firstChild.textContent = hidePres() ? 'مخفي' : 'ظاهر'; };
   function presWrite(online) {
     if (!me) return Promise.resolve();
-    if (hidePres()) return db.doc('presence/' + me.uid).set({ online: false, hide: true }, { merge: true }).catch(() => {});
-    return db.doc('presence/' + me.uid).set({ online: !!online, hide: false, seen: now() }, { merge: true }).catch(() => {});
+    const au = audOf('ls');
+    if (hidePres() || (au.allow && !au.allow.length)) return db.doc('presence/' + me.uid).set({ online: false, hide: true, allow: [], deny: null }, { merge: true }).catch(() => {});
+    return db.doc('presence/' + me.uid).set({ online: !!online, hide: false, seen: now(), allow: au.allow, deny: au.deny }, { merge: true }).catch(() => {});
   }
   $('hidepres').onclick = () => pickSheet('حالة الاتصال وآخر ظهور', [{ v: 0, t: 'ظاهر لكل اللي بكلمهم' }, { v: 1, t: 'مخفي عن الكل' }], hidePres() ? 1 : 0, v => {
     lsSet('wsHidePres', v ? 1 : 0); paintHidePres(); presWrite(!document.hidden);
@@ -274,7 +277,7 @@ function start() {
   });
   window.addEventListener('pagehide', () => { presWrite(false); stopViewing(); });
   // "متصل الآن" بقى معناها فاتح الشات ده بالذات دلوقتي (مش بس فاتح التطبيق على أي شاشة). ولو انت مخفي حالة الاتصال مبنكتبش حاجة.
-  function viewStart() { const c = cur; if (!c || !me || hidePres()) return; c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); clearInterval(c.viewT); c.viewT = setInterval(() => { if (!document.hidden && cur === c && !hidePres()) c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); }, 8000); }
+  function viewStart() { const c = cur; if (!c || !me || hidePres() || (typeof okFor === 'function' && !okFor('ls', c.other))) return; c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); clearInterval(c.viewT); c.viewT = setInterval(() => { if (!document.hidden && cur === c && !hidePres()) c.ref.update({ ['viewing.' + me.uid]: now() }).catch(() => {}); }, 8000); }
   function stopViewing() { const c = cur; if (!c) return; clearInterval(c.viewT); if (me) c.ref.update({ ['viewing.' + me.uid]: FV.delete() }).catch(() => {}); }
   // إعادة تشغيل شبكة Firestore (بتفضّي الاتصالات المعلّقة والكتابات المستنية بتتبعت تاني)
   let kickAt = 0;
@@ -313,7 +316,11 @@ function start() {
   }
 
   // ---------- الدخول للتطبيق ----------
+  let lastUid = null;
   auth.onAuthStateChanged(u => {
+    // بعد تبديل الحساب قناة Firestore القديمة بتفضل شغّالة بصلاحيات الحساب السابق فأول إرسال بيتأخر: بنعمل لها إعادة اتصال
+    if (u && lastUid && lastUid !== u.uid) { try { db.disableNetwork().then(() => db.enableNetwork()).catch(() => {}); } catch (e) {} }
+    if (u) lastUid = u.uid;
     me = u; prof = null; unList && unList(); unList = null; closeChat(); clearInterval(presT);
     if (!u) { resetSession(); busy(''); return show('login'); }
     if (registering) return;
@@ -366,20 +373,20 @@ function start() {
       clearNotifs: () => { try { Push && Push.removeAllDeliveredNotifications(); } catch (e) {} },
     });
     rowSigs.clear();
-    unList = db.collection('chats').where('members', 'array-contains', u.uid).onSnapshot(s => {
-      chats = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
+    unList = db.collection('chats').where('members', 'array-contains', u.uid).onSnapshot({ includeMetadataChanges: true }, s => {
+      chats = s.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); x.__pend = d.metadata.hasPendingWrites; return x; });
       chatMeta.clear(); s.docs.forEach(d => chatMeta.set(d.id, d.data({ serverTimestamps: 'estimate' })));
       // لو اللي اتغيّر بس "بيكتب/جوه الشات" مش بنعيد رسم القائمة كلها (بنحدّث كلمة "متصل الآن" بس)
       let structural = rowSigs.size !== s.size; const seen = new Map();
       chats.forEach(c => {
-        const o = c.members.find(m => m !== me.uid), sig = [c.last, ms(c.lastAt), c.lastFrom, (c.unread || {})[me.uid], ms((c.read || {})[o]), ms((c.delivered || {})[o]), (c.names || {})[o], ((c.blocked || {})[me.uid]) ? 1 : 0].join('|');
+        const o = (c.members.find(m => m !== me.uid) || me.uid), sig = [c.last, ms(c.lastAt), c.lastFrom, (c.unread || {})[me.uid], ms((c.read || {})[o]), ms((c.delivered || {})[o]), (c.names || {})[o], ((c.blocked || {})[me.uid]) ? 1 : 0, c.__pend ? 1 : 0].join('|');
         if (rowSigs.get(o) !== sig) structural = true; seen.set(o, sig);
       });
       rowSigs.clear(); seen.forEach((v, k) => rowSigs.set(k, v));
-      { let ch = false; chats.forEach(c => { const o = c.members.find(m => m !== me.uid), v = (((c.info || {})[o]) || {}).av || ''; if ((AVMAP.get(o) || '') !== v) { AVMAP.set(o, v); ch = true; } }); if (ch) setTimeout(repaintAvatars, 0); }
-      chats.forEach(c => { const o = c.members.find(m => m !== me.uid), ty = (c.typing || {})[o]; if (!ty) return; const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0, p = TY.get(o); if (!p) TY.set(o, { tm, at: 0, k: ty.k }); else if (p.tm !== tm || p.k !== ty.k) TY.set(o, { tm, at: Date.now(), k: ty.k }); });
+      { let ch = false; chats.forEach(c => { const o = (c.members.find(m => m !== me.uid) || me.uid), v = (((c.info || {})[o]) || {}).av || ''; if ((AVMAP.get(o) || '') !== v) { AVMAP.set(o, v); ch = true; } }); const bs = chats.map(c => ((c.blocked || {})[(c.members.find(m => m !== me.uid) || me.uid)] ? '1' : '0')).join(''); if (bs !== window.__bs) { window.__bs = bs; ch = true; } if (ch) setTimeout(repaintAvatars, 0); }
+      chats.forEach(c => { const o = (c.members.find(m => m !== me.uid) || me.uid), ty = (c.typing || {})[o]; if (!ty) return; const tm = ty.t && ty.t.toMillis ? ty.t.toMillis() : Number(ty.t) || 0, p = TY.get(o); if (!p) TY.set(o, { tm, at: 0, k: ty.k }); else if (p.tm !== tm || p.k !== ty.k) TY.set(o, { tm, at: Date.now(), k: ty.k }); });
       if (structural) renderList();
-      else { chats.forEach(c => { const o = c.members.find(m => m !== me.uid), li = document.querySelector('#list li.ch[data-o="' + o + '"]'); if (li) li._vw = ms((c.viewing || {})[o]); }); paintLive(); }
+      else { chats.forEach(c => { const o = (c.members.find(m => m !== me.uid) || me.uid), li = document.querySelector('#list li.ch[data-o="' + o + '"]'); if (li) li._vw = ms((c.viewing || {})[o]); }); paintLive(); }
       s.docs.forEach(d => {
         const c = d.data();
         if (c.lastFrom && c.lastFrom !== me.uid && ms(c.lastAt) > ms((c.delivered || {})[me.uid]))
@@ -393,17 +400,25 @@ function start() {
   const PINS = mkSet('wsPins'), MUTE = mkSet('wsMute'), ARCH = mkSet('wsArch'), FAV = mkSet('wsFav'), LOCK = mkSet('wsLock'), MKU = mkSet('wsMku');
   const SETS = { mute: MUTE, fav: FAV, lock: LOCK, arch: ARCH, pin: PINS };
   const CLR = lsGet('wsClr', {}), DEL = lsGet('wsDel', {}), LISTS = lsGet('wsLists', {}), DRAFT = lsGet('wsDraft', {}), HINT = lsGet('wsHint', {}), PCACHE = lsGet('wsCt', {});
+  // ---------- الخصوصية (جمهور لكل معلومة) ----------
+  const PRIV_D = { ls: { m: 'all', l: [] }, av: { m: 'all', l: [] }, ph: { m: 'all', l: [] }, st: { m: 'all', l: [] }, rr: true, tp: true };
+  const priv = () => Object.assign({}, PRIV_D, (prof || {}).priv || {});
+  const ctUids = () => { const s = new Set(); try { Object.values(PCACHE).forEach(r => { if (r && r.u) s.add(r.u); }); } catch (e) {} return s; };
+  const okFor = (key, uid) => { const p = priv()[key] || { m: 'all' }, l = p.l || []; return p.m === 'all' || (p.m === 'contacts' ? ctUids().has(uid) : p.m === 'nobody' ? false : p.m === 'only' ? l.includes(uid) : p.m === 'except' ? !l.includes(uid) : true); };
+  // قايمة الأشخاص المسموح/الممنوعين من معلومة معينة (بتتكتب في الـdoc عشان الطرف التاني يحترمها)
+  const audOf = key => { const p = priv()[key] || { m: 'all' }; return { allow: p.m === 'only' ? (p.l || []) : p.m === 'contacts' ? [...ctUids()] : p.m === 'nobody' ? [] : null, deny: p.m === 'except' ? (p.l || []) : null }; };
+  const visTo = (o, uid) => !o || ((!o.allow || o.allow.includes(uid)) && !(o.deny || []).includes(uid));
   const chatIdOf = other => [me.uid, other].sort().join('_');
   let view = 'main', filt = 'all'; const sel = new Set();
 
   function rowsOf() {
     return chats.map(c => {
-      const other = c.members.find(m => m !== me.uid), id = chatIdOf(other), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0, cleared = (CLR[id] || 0) >= t;
+      const other = (c.members.find(m => m !== me.uid) || me.uid), id = chatIdOf(other), t = ms(c.lastAt), un = (c.unread && c.unread[me.uid]) || 0, cleared = (CLR[id] || 0) >= t;
       const blk = !!((c.blocked || {})[me.uid]);
       return {
-        id, other, name: (c.names || {})[other] || '', last: blk ? 'تم حظر هذا الشخص' : cleared ? '' : (c.last || ''), mine: !blk && !cleared && c.lastFrom === me.uid, t, unread: blk ? 0 : un, vw: ms((c.viewing || {})[other]),
+        id, other, name: other === me.uid ? 'أنت' : (c.names || {})[other] || '', last: blk ? 'تم حظر هذا الشخص' : cleared ? '' : (c.last || ''), mine: !blk && !cleared && c.lastFrom === me.uid, t, unread: blk ? 0 : un, vw: ms((c.viewing || {})[other]),
         at: c.lastAt ? c.lastAt.toDate() : null,
-        status: ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
+        status: (c.lastFrom === me.uid && c.__pend) ? 'p' : ms((c.read || {})[other]) >= t ? 'r' : ms((c.delivered || {})[other]) >= t ? '2' : '1',
       };
     }).filter(r => !(DEL[r.other] && DEL[r.other] >= r.t));
   }
@@ -480,7 +495,7 @@ function start() {
   // "متصل الآن" في القائمة: بتظهر بس لو الطرف التاني جوه الشات ده دلوقتي (آخر نبضة من أقل من ١٥ ثانية)، ولو لأ مبنكتبش حاجة
   const isLive = vw => !!vw && Date.now() - vw < 15000;
   const TY = new Map();
-  const liveText = (o, vw) => { const t = TY.get(o); if (t && t.k && Date.now() - t.at < 5500) return t.k === 'rec' ? 'جاري التسجيل الآن' : 'يكتب الآن'; return isLive(vw) ? 'متصل الآن' : ''; };
+  const liveText = (o, vw) => { if (o === me.uid) return ''; if ((((chatMeta.get(chatIdOf(o)) || {}).blocked) || {})[o]) return ''; const t = TY.get(o); if (t && t.k && Date.now() - t.at < 5500) return t.k === 'rec' ? 'جاري التسجيل الآن' : 'يكتب الآن'; return isLive(vw) ? 'متصل الآن' : ''; };
   function paintLive() {   // بنحدّث الكلمة من غير ما نعيد رسم القائمة (عشان الضغطة المطوّلة والسكرول ميتأثروش)
     if (!me || $('home').hidden) return;
     document.querySelectorAll('#list li.ch[data-o] .lv').forEach(e => { const li = e.closest('li'), t = liveText(li.dataset.o, li._vw); if (e.textContent !== t) e.textContent = t; e.hidden = !t; e.classList.toggle('ty', t === 'يكتب الآن' || t === 'جاري التسجيل الآن'); });
@@ -576,12 +591,14 @@ function start() {
   const saveDraft = () => { clearTimeout(draftT); draftT = setTimeout(() => { if (!cur) return; const v = $('text').value; if (v.trim()) DRAFT[cur.id] = v; else delete DRAFT[cur.id]; lsSet('wsDraft', DRAFT); }, 350); };
   // رقمي ظاهر لجهات الاتصال ولا لأ
   const hidePhone = () => lsGet('wsHidePhone', 0) === 1;
-  const myInfo = () => ({ handle: prof.handle, phone: hidePhone() ? '' : prof.phone, av: prof.av || '' });
+  const myInfo = peer => ({ handle: prof.handle, phone: (hidePhone() || (peer && !okFor('ph', peer))) ? '' : prof.phone, av: (peer && !okFor('av', peer)) ? '' : (prof.av || '') });
+  const pushInfo = async () => { const b = db.batch(); let n = 0; chatMeta.forEach((_, id) => { const o = id.split('_').find(x => x !== me.uid); b.update(db.doc('chats/' + id), { ['info.' + me.uid]: myInfo(o) }); n++; }); if (n) await b.commit().catch(() => {}); };
   const AVMAP = new Map();
+  AVBLK = uid => !!(me && uid !== me.uid && (((chatMeta.get(chatIdOf(uid)) || {}).blocked || {})[uid]));
   AVOF = uid => (me && uid === me.uid) ? ((prof || {}).av || '') : (AVMAP.get(uid) || '');
   const paintHidePhone = () => { $('hidephone').firstChild.textContent = hidePhone() ? 'مخفي' : 'ظاهر'; };
   $('hidephone').onclick = () => pickSheet('إظهار رقمي لجهات الاتصال', [{ v: 0, t: 'ظاهر لمن أبدأ معاه محادثة' }, { v: 1, t: 'مخفي' }], hidePhone() ? 1 : 0, v => {
-    lsSet('wsHidePhone', v); paintHidePhone(); chatMeta.forEach((_, id) => db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo() }).catch(() => {}));
+    lsSet('wsHidePhone', v); paintHidePhone(); chatMeta.forEach((_, id) => { const o = id.split('_').find(x => x !== me.uid); db.doc('chats/' + id).update({ ['info.' + me.uid]: myInfo(o) }).catch(() => {}); });
   });
   $('q').oninput = renderList;
 
@@ -613,7 +630,7 @@ function start() {
     const lay = document.createElement('div'); lay.className = 'wlay cpick';
     lay.innerHTML = `<div class="cph"><button class="ib cx" data-a="x" type="button" aria-label="رجوع">${svg('back')}</button><div class="cpt"><b>محادثة جديدة</b><small class="cps"></small></div><button class="ib" data-a="rs" type="button" aria-label="إعادة فحص جهات الاتصال">${svg('refresh')}</button></div>
       <label class="search"><i>${svg('search')}</i><input type="search" placeholder="ابحث بالاسم أو الرقم" autocomplete="off"></label>
-      <div class="cpb"><button class="cpm" data-a="m" type="button">${svg('person')}<span><b>إدخال رقم أو ID يدويًا</b><small>لو الشخص مش محفوظ عندك في الأرقام</small></span></button><div class="cpn" hidden></div><div class="cpl"></div></div><div class="cprog" hidden><div class="cpc"><div class="spin"></div><b>بنفحص جهات الاتصال</b><p class="cpp">…</p><div class="bar"><i></i></div><small>استنى لحد ما الفحص يخلص</small></div></div>`;
+      <div class="cpb"><button class="cpm" data-a="me" type="button">${svg('star')}<span><b>أنت (رسايل لنفسك)</b><small>ملاحظات وملفات ليك انت بس</small></span></button><button class="cpm" data-a="m" type="button">${svg('person')}<span><b>إدخال رقم أو ID يدويًا</b><small>لو الشخص مش محفوظ عندك في الأرقام</small></span></button><div class="cpn" hidden></div><div class="cpl"></div></div><div class="cprog" hidden><div class="cpc"><div class="spin"></div><b>بنفحص جهات الاتصال</b><p class="cpp">…</p><div class="bar"><i></i></div><small>استنى لحد ما الفحص يخلص</small></div></div>`;
     const sub = lay.querySelector('.cps'), list = lay.querySelector('.cpl'), note = lay.querySelector('.cpn'), inp = lay.querySelector('input');
     let all = [], q = '', closed = false, rT = 0;
     const regOf = c => { for (const n of c.nums) { const r = PCACHE[n]; if (r && r.u && r.u !== me.uid) return { n, u: r.u }; } return null; };
@@ -645,6 +662,7 @@ function start() {
     lay.addEventListener('click', e => {
       const b = e.target.closest('[data-a]'); if (!b) return;
       if (b.dataset.a === 'x') Media.popLayer();
+      else if (b.dataset.a === 'me') { Media.popLayer(); open(me.uid, 'أنت'); }
       else if (b.dataset.a === 'm') { Media.popLayer(); setTimeout(openManual, 120); }
       else if (b.dataset.a === 'r') { Media.popLayer(); setTimeout(openContacts, 260); }
       else if (b.dataset.a === 'rs') { all.forEach(c => c.nums.forEach(n => { delete PCACHE[n]; })); saveCt(); Media.popLayer(); setTimeout(openContacts, 260); }
@@ -725,8 +743,8 @@ function start() {
     const m = d.data({ serverTimestamps: 'estimate' }), key = m.cli || d.id;
 return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new Date(), kind: m.kind || 'text', text: m.text || '', fid: m.fid, mime: m.mime, w: m.w, h: m.h, dur: m.dur, pk: m.pk, size: m.size, rp: m.rp, deleted: !!m.deleted, react: m.react || {}, cs: m.cs, exp: m.exp, once: !!m.once, opened: m.opened || {}, edited: typeof m.edited === 'number' ? m.edited : (m.edited ? 1 : 0), fwd: !!m.fwd, pending: d.metadata.hasPendingWrites, local: localMedia.get(m.cli) };
   };
-  const lastLabel = (kind, text, d) => kind === 'image' ? '📷 ' + (text || 'صورة') : kind === 'audio' ? '🎤 رسالة صوتية' + (d ? ' (' + dur(d) + ')' : '') : text;
-  const bump = (c, last, kind) => ({ last: String(last).slice(0, 80), lastFrom: me.uid, lastAt: now(), lastKind: kind, ['unread.' + c.other]: FV.increment(1), ['typing.' + me.uid]: { k: '', t: Date.now() } });
+  const lastLabel = (kind, text, d) => kind === 'image' ? '📷 ' + (text || 'صورة') : kind === 'video' ? '🎥 ' + (text || 'فيديو') : kind === 'audio' ? '🎤 رسالة صوتية' + (d ? ' (' + dur(d) + ')' : '') : text;
+  const bump = (c, last, kind) => ({ last: String(last).slice(0, 80), lastFrom: me.uid, lastAt: now(), lastKind: kind, ...(c.other === me.uid ? {} : { ['unread.' + c.other]: FV.increment(1) }), ['typing.' + me.uid]: { k: '', t: Date.now() } });
 
   // محادثة محظورة (أنا حظرته أو هو حظرني) + مؤقّت الرسايل
   const isBlocked = c => { const b = ((chatMeta.get(c.id) || {}).blocked) || {}; return !!(b[me.uid] || b[c.other]); };
@@ -743,20 +761,20 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     if (!st) { st = { msgs: [], cache: new Map(), out: [] }; store.set(id, st); if (store.size > 6) { const k = store.keys().next().value; if (k !== id) store.delete(k); } }
     const c = cur = { id, ref, other, name, st, docs: st.msgs, delivered: ms(((meta || {}).delivered || {})[other]), peerRead: ms(((meta || {}).read || {})[other]), unreadN: ((meta || {}).unread || {})[me.uid] || 0, limit: 60, first: true, n: 0, reply: null, lastK: '', lastW: 0, typSeen: undefined, typAt: 0, typK: '', pres: null, presAt: 0, full: false };
     c.ctx = { get: (fid, mime) => MS.get(id, fid, mime), toast };
-    c.hook = (m, row) => { if (m.kind === 'image') Media.hookImage(m, row, c.ctx); else if (m.kind === 'audio') Media.hookAudio(m, row, c.ctx); };
+    c.hook = (m, row) => { if (m.kind === 'image') Media.hookImage(m, row, c.ctx); else if (m.kind === 'video') Media.hookVideo(m, row, c.ctx); else if (m.kind === 'audio') Media.hookAudio(m, row, c.ctx); };
     $('peer').textContent = name; { const a = avatar(name, 'sm', other); $('pav').replaceWith(a); a.id = 'pav'; } $('psub').textContent = '';
     paintPid(other, (meta || {}).info);
     $('text').value = DRAFT[id] || ''; fit(); updSend(); closeEmoji(); $('down').hidden = true; if (MKU.delete(other)) MKU.save(); rpBar(); $('rec').hidden = true; $('bar').hidden = false;
     $('mlist').replaceChildren();
-    show('chat');
+    show('chat'); $('call').hidden = $('vcall').hidden = other === me.uid;
     if (st.msgs.length) draw();                      // رسم فوري من الذاكرة (من غير ما نستنى السيرفر)
     if (!meta) {                                      // محادثة جديدة بس: لازم المستند يتعمل قبل الاستماع للرسايل
-      try { await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name }, info: { [me.uid]: myInfo() } }, { merge: true }), 15000); } catch (e) { if (cur === c) { closeChat(); show('home'); } return fail(e); }
+      try { await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name }, info: { [me.uid]: myInfo(other) } }, { merge: true }), 15000); } catch (e) { if (cur === c) { closeChat(); show('home'); } return fail(e); }
       if (cur !== c) return;
     }
     c.bk = blockedAt(c); paintBlk();
     if (c.unreadN && c.bk == null) ref.update({ ['unread.' + me.uid]: 0 }).catch(() => {});
-    { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone || (mi.av || '') !== ni.av)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
+    { const mi = (((meta || {}).info || {})[me.uid]) || {}, ni = myInfo(other); if (meta && (mi.handle !== ni.handle || (mi.phone || '') !== ni.phone || (mi.av || '') !== ni.av)) ref.update({ ['info.' + me.uid]: ni }).catch(() => {}); }
     viewStart();
     unChat = ref.onSnapshot(d => {
       const x = d.data(); if (!x || cur !== c) return;
@@ -788,7 +806,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   function markRead() {
     if (!cur || document.hidden || Date.now() - readT < 900) return;
     readT = Date.now();
-    cur.ref.update({ ['read.' + me.uid]: now(), ['delivered.' + me.uid]: now(), ['unread.' + me.uid]: 0 }).catch(() => {});
+    cur.ref.update(priv().rr === false ? { ['delivered.' + me.uid]: now(), ['unread.' + me.uid]: 0 } : { ['read.' + me.uid]: now(), ['delivered.' + me.uid]: now(), ['unread.' + me.uid]: 0 }).catch(() => {});
   }
 
   // الـID بتاع الطرف التاني: سطر صغير تحت "آخر ظهور" في هيدر المحادثة
@@ -799,9 +817,11 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   function subtitle() {
     if (!cur) return; const c = cur, p = c.pres;
     let t = '', cls = '';
-    if (c.typK && Date.now() - c.typAt < 5500) { t = c.typK === 'rec' ? 'جاري التسجيل الآن…' : 'يكتب الآن…'; cls = 'act'; }
-    else if (c.viewAt && Date.now() - c.viewAt < 15000) { t = 'متصل الآن'; cls = 'on'; }
-    else if (p && !p.hide && p.seen) { t = lastSeenText(ms(p.seen)); }
+    if (c.other === me.uid) { t = 'رسايل لنفسك'; }
+    else if (blockedMe(c)) { t = ''; }
+    else if (c.typK && Date.now() - c.typAt < 5500) { t = c.typK === 'rec' ? 'جاري التسجيل الآن…' : 'يكتب الآن…'; cls = 'act'; }
+    else if (c.viewAt && Date.now() - c.viewAt < 15000 && visTo(c.pres, me.uid)) { t = 'متصل الآن'; cls = 'on'; }
+    else if (p && !p.hide && p.seen && visTo(p, me.uid)) { t = lastSeenText(ms(p.seen)); }
     const s = $('psub'); if (s.textContent !== t) s.textContent = t; s.className = cls;
     paintTyp();
   }
@@ -834,7 +854,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     const grew = list.length > c.n, newLastMine = grew && list.length && list[list.length - 1].from === me.uid;
     const fresh = list.slice(c.n).filter(m => m.from !== me.uid && m.kind !== 'call').length;
     const oldTb = $('mlist').querySelector('.tbr:not(.out)');
-    $('mlist').replaceChildren(buildMessages(list, { me: me.uid, peerName: c.name, peerRead: c.peerRead, delivered: c.delivered, unreadN: c.unreadN, hook: c.hook, cache: st.cache }));
+    $('mlist').replaceChildren(buildMessages(list, { me: me.uid, cid: c.id, peerName: c.name, peerRead: c.peerRead, delivered: c.delivered, unreadN: c.unreadN, hook: c.hook, cache: st.cache }));
     if (c.anchor) { b.scrollTop = b.scrollHeight - c.anchor; c.anchor = 0; c.loadingMore = false; }
     else if (c.first && list.length) {
       const ud = $('mlist').querySelector('.ud');
@@ -862,6 +882,15 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     syncDown(); const b = box();
     if (cur && cur.full && !cur.loadingMore && b.scrollTop < 80) { cur.loadingMore = true; cur.anchor = b.scrollHeight - b.scrollTop; cur.limit += 60; subMsgs(); }
   }, { passive: true });
+  // فاصل تاريخ عائم واحد: بيظهر وقت السكرول وبيختفي بعد ٢٫٥ ثانية من التوقف
+  let dpT = 0;
+  $('msgs').addEventListener('scroll', () => {
+    const b = box(), pf = $('dpf'), top = b.getBoundingClientRect().top + 8; let t = 0;
+    for (const n of $('mlist').children) { if (!n.dataset || !n.dataset.at) continue; if (n.getBoundingClientRect().bottom > top) { t = +n.dataset.at; break; } }
+    if (!t) { pf.hidden = true; return; }
+    pf.querySelector('span').textContent = dayLabel(new Date(t)); pf.hidden = false; pf.classList.add('on');
+    clearTimeout(dpT); dpT = setTimeout(() => { pf.classList.remove('on'); setTimeout(() => { if (!pf.classList.contains('on')) pf.hidden = true; }, 300); }, 2500);
+  }, { passive: true });
   $('down').onclick = () => { toEnd(true); newN = 0; };
 
   // ---------- شريط الكتابة ----------
@@ -874,7 +903,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     $('cam').classList.toggle('gone', go);   // أنيميشن: الكاميرا بتتزاح وتختفي أول ما تكتب حرف، وترجع لو مسحت الكلام كله
   }
   function typing(k) {
-    if (!cur) return; const t = Date.now();
+    if (!cur) return; if (k !== '' && priv().tp === false) return; const t = Date.now();
     if (k === '' && cur.lastK === '') return;
     if (k !== '' && k === cur.lastK && t - cur.lastW < 3000) return;
     cur.lastK = k; cur.lastW = t;
@@ -909,16 +938,30 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
     batch.commit().then(() => sync({ action: 'msg', chatId: c.id, msgId: mref.id })).catch(fail).finally(() => clearTimeout(wd));
   }
 
+  // الرد على حالة: بيتبعت رسالة للي نزّل الحالة من غير ما نفتح الشات (زي واتساب)
+  window.WS.replyStatus = async (other, name, t, rp) => {
+    t = String(t || '').trim(); if (!t || !me) return false;
+    const members = [me.uid, other].sort(), id = members.join('_'), ref = db.doc('chats/' + id), c = { id, ref, other };
+    if (isBlocked(c)) { toast(blockedMe(c) ? 'لقد تم حظرك' : 'ألغِ الحظر الأول عشان تبعت'); return false; }
+    try {
+      if (!chatMeta.get(id)) await timeout(ref.set({ members, names: { [me.uid]: prof.name, [other]: name }, info: { [me.uid]: myInfo(other) } }, { merge: true }), 15000);
+      const batch = db.batch(), mref = ref.collection('messages').doc(), data = { from: me.uid, kind: 'text', text: t, cli: Media.cli(), at: now(), rp };
+      addTtl(c, data); batch.set(mref, data); batch.update(ref, bump(c, t, 'text'));
+      await batch.commit(); sync({ action: 'msg', chatId: id, msgId: mref.id }); return true;
+    } catch (e) { fail(e); return false; }
+  };
+
   // ---------- الرد (اقتباس) ----------
   function rpBar() {
     const bar = $('rp'); if (!cur || !cur.reply) { bar.hidden = true; return; }
     const r = cur.reply; bar.querySelector('.rq').innerHTML = '<b></b><span></span>';
     bar.querySelector('b').textContent = r.f === me.uid ? 'أنت' : cur.name; bar.querySelector('span').textContent = r.t || '';
+    bar.querySelector('.rq').classList.remove('hasT'); rqThumb(bar.querySelector('.rq'), r, cur.id);
     bar.hidden = false;
   }
   function startReply(m) {
     if (!cur || !m || m.deleted || m.kind === 'call') return;
-    cur.reply = { id: m.key, f: m.from, k: m.kind, t: snip(m) }; rpBar();
+    cur.reply = { id: m.key, f: m.from, k: m.kind, t: snip(m) }; if (m.kind === 'image' && m.fid) { cur.reply.fid = m.fid; cur.reply.mime = m.mime || 'image/jpeg'; } rpBar();
     try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
     setTimeout(() => text.focus(), 40);
   }
@@ -940,7 +983,7 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   };
   // تحويل عدة رسايل مع بعض لمحادثة تانية
   async function forwardMany(c, keys) {
-    const items = (c.list || []).filter(m => keys.includes(m.key) && !m.deleted && !m.once && ['text', 'image', 'audio'].includes(m.kind)).sort((a, b) => a.at - b.at);
+    const items = (c.list || []).filter(m => keys.includes(m.key) && !m.deleted && !m.once && ['text', 'image', 'video', 'audio'].includes(m.kind)).sort((a, b) => a.at - b.at);
     if (!items.length) return;
     const rows = chats.slice().sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).map(x => { const o = x.members.find(y => y !== me.uid); return { o, n: (x.names || {})[o] || '' }; });
     const sh = document.createElement('div'); sh.className = 'wlay sheet';
@@ -1168,8 +1211,10 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   $('cam').onclick = () => { if (cur) $('fcam').click(); };
   const picked = fromCam => e => {
     const f = Array.from(e.target.files || []); e.target.value = ''; if (!cur || !f.length) return; const c = cur;
-    Media.preview(f, (items, cap, once) => items.forEach((it, i) => queueMedia(c, { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: i === 0 ? cap : '', once })), toast,
-      fromCam ? { retake: () => $('fcam').click() } : undefined);
+    WEdit.open({ files: f, multi: true, once: true, back: fromCam ? () => $('fcam').click() : null,
+      onDone: (items, once) => items.forEach(it => queueMedia(c, it.kind === 'video'
+        ? { kind: 'video', blob: it.blob, url: it.url, w: it.w, h: it.h, dur: it.dur, mime: 'video/webm', text: it.cap || '' }
+        : { kind: 'image', blob: it.blob, url: it.url, w: it.w, h: it.h, mime: 'image/jpeg', text: it.cap || '', once })) });
   };
   $('fcam').onchange = picked(true); $('fgal').onchange = picked(false);
 
@@ -1265,18 +1310,40 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
       ['أشياء', [[0x1F4AC, 0x1F4FF], [0x1F500, 0x1F53D], [0x1F550, 0x1F567], [0x1F5A4, 0x1F5FF], [0x1F9A0, 0x1F9AF], [0x1FA70, 0x1FAAF]]],
       ['رموز', [[0x2600, 0x26FF], [0x2700, 0x27BF], [0x2B00, 0x2BFF], [0x2190, 0x21FF], [0x1F170, 0x1F251], [0x1F7E0, 0x1F7EB], [0x203C, 0x203C], [0x2049, 0x2049], [0x2122, 0x2122], [0x2139, 0x2139], [0x231A, 0x23FF], [0x25AA, 0x25FE], [0x3030, 0x3030], [0x303D, 0x303D], [0x3297, 0x3299]]]
     ];
-    const frag = document.createDocumentFragment();
-    const add = ch => { const b = document.createElement('button'); b.type = 'button'; b.textContent = ch; b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => { text.setRangeText(ch, text.selectionStart, text.selectionEnd, 'end'); fit(); updSend(); }; frag.append(b); };
-    const hd = t => { const h = document.createElement('h5'); h.textContent = t; frag.append(h); };
+    const IC = {
+      'وجوه': '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/>',
+      'ناس وإيدين': '<path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-3.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6-5.5 6S6 18 5 15.5l-1-2.7A1.5 1.5 0 0 1 6.7 11.600L8 14"/>',
+      'حيوانات وطبيعة': '<path d="M12 20c-4 0-7-2.600-7-6 0-2 1.500-3 3.500-3 1.200 0 2 .6 3.500.6s2.300-.6 3.500-.6c2 0 3.500 1 3.500 3 0 3.400-3 6-7 6z"/><circle cx="6" cy="7.500" r="1.800"/><circle cx="10" cy="4.800" r="1.800"/><circle cx="14" cy="4.800" r="1.800"/><circle cx="18" cy="7.500" r="1.800"/>',
+      'أكل وشرب': '<path d="M6 3v7a3 3 0 0 0 3 3v8M9 3v6M12 3v7a3 3 0 0 1-3 3M17 21V3c-2.500 1.500-3.500 4-3.500 7.500 0 2 1 3 3.500 3"/>',
+      'نشاطات وسفر': '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.600 5.600c3 2.500 3 10.300 0 12.800M18.400 5.600c-3 2.500-3 10.300 0 12.800"/>',
+      'أشياء': '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z"/>',
+      'رموز': '<path d="M12 20.500s-7.500-4.400-7.500-10A4.300 4.300 0 0 1 12 7.800a4.300 4.300 0 0 1 7.500 2.700c0 5.600-7.500 10-7.500 10z"/>',
+      'أعلام': '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+      'المستخدمة': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+    };
+    const cats = [];
     G.forEach(([name, rs]) => {
       const out = [];
       rs.forEach(([a, z]) => { for (let cp = a; cp <= z; cp++) { const ch = mk(cp); if (ch && !seen.has(ch)) { seen.add(ch); if (ok(ch)) out.push(ch); } } });
       if (name === 'وجوه') EMOJIS.forEach(e => { if (!seen.has(e)) { seen.add(e); out.push(e); } });
-      if (out.length) { hd(name); out.forEach(add); }
+      if (out.length) cats.push([name, out]);
     });
     const FL = 'EG SA AE KW QA BH OM JO LB SY IQ PS YE LY TN DZ MA SD SO MR DJ KM TR IR US GB FR DE IT ES RU CN JP KR IN BR'.split(' ');
-    hd('أعلام'); FL.forEach(c => add(String.fromCodePoint(...[...c].map(x => 0x1F1E6 + x.charCodeAt(0) - 65))));
-    P.replaceChildren(frag);
+    cats.push(['أعلام', FL.map(c => String.fromCodePoint(...[...c].map(x => 0x1F1E6 + x.charCodeAt(0) - 65)))]);
+    let recent = []; try { recent = JSON.parse(localStorage.getItem('ws_emo_r') || '[]'); } catch (e) {}
+    if (recent.length) cats.unshift(['المستخدمة', recent]);
+    P.innerHTML = '<div class="emt"></div><div class="emg"></div>';
+    const T = P.querySelector('.emt'), Gd = P.querySelector('.emg');
+    const show = k => {
+      T.querySelectorAll('button').forEach((b, n) => b.classList.toggle('on', n === k));
+      const frag = document.createDocumentFragment(), h = document.createElement('h5'); h.textContent = cats[k][0]; frag.append(h);
+      cats[k][1].forEach(ch => { const b = document.createElement('button'); b.type = 'button'; b.textContent = ch; b.onpointerdown = ev => ev.preventDefault();
+        b.onclick = () => { text.setRangeText(ch, text.selectionStart, text.selectionEnd, 'end'); fit(); updSend(); try { const r = [ch, ...recent.filter(x => x !== ch)].slice(0, 24); recent = r; localStorage.setItem('ws_emo_r', JSON.stringify(r)); } catch (e) {} }; frag.append(b); });
+      Gd.replaceChildren(frag); Gd.scrollTop = 0;
+    };
+    cats.forEach(([name], k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', name); b.title = name;
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round">' + (IC[name] || IC['رموز']) + '</svg>'; b.onpointerdown = ev => ev.preventDefault(); b.onclick = () => show(k); T.append(b); });
+    show(0);
   }
   function closeEmoji() { $('emoji').hidden = true; $('emo').innerHTML = svg('emoji'); }
   $('emo').onclick = () => {
@@ -1300,7 +1367,10 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   // واجهة للإضافات (extras.js)
   Object.assign(window.WS, {
     db, auth, FV, now, MS, toast, fail, me: () => me, prof: () => prof, cur: () => cur, chats: () => chats, chatMeta, store, HID, hideLocal,
-    setAvatar: async v => { prof.av = v; await db.doc('users/' + me.uid).update({ av: v }); renderMe(); repaintAvatars(); const ni = myInfo(), b = db.batch(); let n = 0; chatMeta.forEach((_, id) => { b.update(db.doc('chats/' + id), { ['info.' + me.uid]: ni }); n++; }); if (n) await b.commit().catch(() => {}); },
+    setAvatar: async v => { prof.av = v; await db.doc('users/' + me.uid).update({ av: v }); renderMe(); repaintAvatars(); await pushInfo(); },
+    priv, okFor, audOf, ctUids,
+    peers: () => { const o = []; chatMeta.forEach((m, id) => { const u = id.split('_').find(x => x !== me.uid), n = ((m || {}).names || {})[u] || ''; if (u && n) o.push({ uid: u, name: n }); }); return o.sort((x, y) => x.name.localeCompare(y.name, 'ar')); },
+    setPriv: async patch => { prof.priv = Object.assign({}, priv(), patch); await db.doc('users/' + me.uid).update({ priv: prof.priv }); await pushInfo(); presWrite(!document.hidden); },
     LISTS, ARCH, LOCK, invite, inviteText, setView, delList: n => { delete LISTS[n]; lsSet('wsLists', LISTS); if (filt === 'l:' + n) filt = 'all'; renderChips(); renderList(); }, draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
     HINT, flagOn, toggleFlag, clearChat, renderList, confirmSheet,
     ensureChat: async (other, name) => { const id = [me.uid, other].sort().join('_'), ref = db.doc('chats/' + id); if (!chatMeta.has(id)) await ref.set({ members: [me.uid, other].sort(), names: { [me.uid]: prof.name, [other]: name } }, { merge: true }); return { id, ref, other, name }; },
