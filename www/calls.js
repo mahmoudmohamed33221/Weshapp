@@ -1,3 +1,4 @@
+
 // ===== المكالمات (صوت + فيديو) عن طريق WebRTC، والإشارات (signaling) على Firestore =====
 // calls/{id}: caller, callee, callerName, kind, state(ringing|accepted|declined|busy|ended|missed), offer, answer, ts
 // calls/{id}/ice/{auto}: from, c (ICE candidate JSON)
@@ -52,7 +53,7 @@
   function show(mode) {
     ui.root.hidden = false; ui.root.dataset.mode = mode; ui.root.classList.toggle('video', call && call.kind === 'video');
     ui.cn.textContent = call.name || ''; ui.cav.replaceChildren();
-    if (typeof avatar === 'function') ui.cav.append(avatar(call.name || '?', 'xl'));
+    if (typeof avatar === 'function') ui.cav.append(avatar(call.name || '?', 'xl', call.peer || ''));
     ui.root.querySelectorAll('.cbt.vid').forEach(b => b.hidden = call.kind !== 'video');
     ui.root.querySelectorAll('[data-a="mute"] .ci').forEach(c => c.innerHTML = ico('mic'));
     ui.root.querySelectorAll('[data-a="cam"] .ci').forEach(c => c.innerHTML = ico('video'));
