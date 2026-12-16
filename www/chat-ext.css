@@ -827,12 +827,18 @@ svg[stroke] [fill=currentColor]{fill:currentColor!important;stroke:none!importan
 .im .vd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;border-radius:inherit}
 .avopt button i svg{width:26px;height:26px;display:block}
 .fab svg,.fab2 svg{width:26px;height:26px;display:block;margin:auto}
-/* خلفية الانترو: توهّج + خطوط انسيابية بسيطة */
-#intro{overflow:hidden;background:radial-gradient(ellipse 80% 55% at 50% 42%,#0f4a4a 0%,#0a2a30 45%,var(--bg) 80%)}
-#intro::before{content:"";position:absolute;left:50%;top:42%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;background:radial-gradient(circle,#19e0cf40 0%,#19e0cf14 40%,#0000 70%);opacity:0;animation:iglow 1.6s .1s ease-out forwards,ibreath 4s 1.7s ease-in-out infinite}
-#intro::after{content:"";position:absolute;inset:0;opacity:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 800' preserveAspectRatio='none' fill='none' stroke='%2319e0cf' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M-20 300C80 240 140 360 240 300S380 250 430 290' opacity='.35'/%3E%3Cpath d='M-20 360C70 310 150 420 250 360S370 320 430 350' opacity='.28'/%3E%3Cpath d='M-20 480C90 430 160 540 260 480S380 440 430 470' opacity='.28'/%3E%3Cpath d='M-20 540C70 500 150 590 250 540S370 510 430 530' opacity='.2'/%3E%3C/svg%3E") center/cover no-repeat;animation:iline 1.8s .3s ease-out forwards}
-#intro>*{position:relative;z-index:1}
-@keyframes iglow{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
-@keyframes ibreath{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.12);opacity:.8}}
-@keyframes iline{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
-.camb::after{content:"";width:18px;height:18px;background:var(--on,#04251c);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3l1.600-2.200h6.800L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z'/%3E%3Ccircle cx='12' cy='13' r='3.600'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3l1.600-2.200h6.800L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z'/%3E%3Ccircle cx='12' cy='13' r='3.600'/%3E%3C/svg%3E") center/contain no-repeat}
+/* ===== الانترو: أمواج متحركة من ورا + لمعة بتلف على اللوجو ===== */
+#intro{overflow:hidden}
+#intro>*{position:relative;z-index:2}
+#intro>.bgx{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.f6 .w{position:absolute;left:0;right:0;bottom:0;height:var(--h);background-repeat:repeat-x;background-size:var(--ws,400px) 100%;opacity:0;animation:fi 1.4s var(--d0,.2s) forwards,wvm var(--t,10s) linear infinite}
+@keyframes fi{to{opacity:1}}
+@keyframes wvm{to{background-position:var(--ws,400px) 0}}
+#intro h1{animation:rise .6s .9s both}
+#intro p{animation:rise .6s 1.2s both}
+.tile{animation:tin .7s both,tbreath 4s 3.6s ease-in-out infinite}
+@keyframes tbreath{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.tile::after{content:"";position:absolute;inset:-2px;border-radius:inherit;padding:2.5px;pointer-events:none;opacity:0;background:conic-gradient(from var(--a,0deg),#0000 0 62%,#19e0cf 82%,#fff 90%,#0000 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:tsweep 2.6s 3.2s linear infinite,tfade .5s 3.2s forwards}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes tsweep{to{--a:360deg}}
+@keyframes tfade{to{opacity:1}}
