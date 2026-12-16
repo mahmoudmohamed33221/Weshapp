@@ -2,7 +2,7 @@ window.WS = { msgActions: [], chatActions: [] };
 const $ = id => document.getElementById(id);
 paintIcons();
 const show = id => ['login','home','chat'].forEach(s => $(s).hidden = s !== id);
-setTimeout(() => $('intro').classList.add('gone'), 5000);   // الأنيميشن بيخلص ~2.3ث
+setTimeout(() => $('intro').classList.add('gone'), 6500);   // الاسم بيظهر بدري والانترو بيفضل لحد ما اللمعة تلف شوية
 
 if (!FIREBASE_CONFIG.apiKey) { show('login'); $('err').textContent = 'حط بيانات Firebase في config.js'; }
 else start();
@@ -643,7 +643,8 @@ function start() {
     const row = (c, r) => {
       const li = document.createElement('div'); li.className = 'ch cprow';
       li.innerHTML = '<div class="avh"></div><div class="bd"><div class="l1"><span class="nm"></span></div><div class="l2"><span class="pv"><span></span></span></div></div>' + (r ? '' : '<button class="inv" type="button">دعوة</button>');
-      li.querySelector('.avh').replaceWith(avatar(c.name));
+      { const av0 = avatar(c.name, '', r ? r.u : ''); li.querySelector('.avh').replaceWith(av0);
+        if (r && r.u && !AVMAP.get(r.u)) avThumb(r.u).then(t => { if (t) { AVMAP.set(r.u, t); const n = avatar(c.name, '', r.u); av0.replaceWith(n); } }).catch(() => {}); }
       li.querySelector('.nm').textContent = c.name;
       li.querySelector('.pv > span').textContent = fmtNum(r ? r.n : c.nums[0]);
       if (r) li.onclick = () => go(r.u, c.name, r.n); else li.querySelector('.inv').onclick = e => { e.stopPropagation(); invite(c.nums[0]); };
@@ -1273,6 +1274,31 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   $('call').onclick = () => cur && Calls.start(cur.other, cur.name, 'audio');
   $('vcall').onclick = () => cur && Calls.start(cur.other, cur.name, 'video');
   // سجل المكالمة جوه المحادثة (بيتكتب من عند المتصل بس)
+  // ---------- النسخة الكاملة من صورة الحساب ----------
+  // بتتخزن في statuses/av_<uid> (kind=avatar) + الوسائط بتاعتها، وبتتقرا لما حد يفتح الصورة بحجمها الكامل
+  const AVDOC = u => 'statuses/av_' + u;
+  async function publishAvatar(v, full) {
+    const ref = db.doc(AVDOC(me.uid)); let old = null;
+    try { const d = await ref.get(); old = d.exists ? d.data() : null; } catch (e) {}
+    if (!/^i:/.test(v)) { if (old) { if (old.fid) await MS.del(AVDOC(me.uid), old.fid); await ref.delete().catch(() => {}); } return; }
+    const au = (audOf)('av'), vis = {}; if (au.allow) vis.allow = au.allow; else vis.allow = FV.delete(); if (au.deny) vis.deny = au.deny; else vis.deny = FV.delete();
+    if (full && full.blob) {
+      const fid = 'a' + Date.now().toString(36); await MS.put(AVDOC(me.uid), me.uid, fid, full.blob);
+      await ref.set({ uid: me.uid, kind: 'avatar', th: v, fid, mime: 'image/jpeg', w: full.w, h: full.h, at: now(), cat: Date.now(), exp: 9999999999999, ...(au.allow ? { allow: au.allow } : {}), ...(au.deny ? { deny: au.deny } : {}) });
+      if (old && old.fid && old.fid !== fid) MS.del(AVDOC(me.uid), old.fid);
+    } else if (old) await ref.update({ th: v, ...vis });
+  }
+  const AVC = new Map();
+  async function avDoc(uid) {
+    const d = await db.doc(AVDOC(uid)).get(); if (!d.exists) return null; const x = d.data();
+    if (uid !== me.uid && (!visTo(x, me.uid) || ((((chatMeta.get(chatIdOf(uid)) || {}).blocked) || {})[uid]))) return null; return x;
+  }
+  async function avThumb(uid) { const x = await avDoc(uid); return x && x.th || ''; }
+  async function avFull(uid) {
+    const x = await avDoc(uid); if (!x) return null; if (!x.fid) return { thumb: x.th };
+    const k = AVDOC(uid) + x.fid; if (AVC.has(k)) return { url: AVC.get(k), thumb: x.th };
+    const r = await MS.get(AVDOC(uid), x.fid, x.mime || 'image/jpeg'); AVC.set(k, r.url); return { url: r.url, thumb: x.th };
+  }
   function logCall({ peer, kind, state, dur: secs }) {
     const members = [me.uid, peer].sort(), id = members.join('_'), ref = db.doc('chats/' + id), mref = ref.collection('messages').doc();
     const label = '📞 ' + (kind === 'video' ? 'مكالمة فيديو' : 'مكالمة صوتية');
@@ -1367,10 +1393,11 @@ return { key, id: d.id, cli: m.cli, from: m.from, at: m.at ? m.at.toDate() : new
   // واجهة للإضافات (extras.js)
   Object.assign(window.WS, {
     db, auth, FV, now, MS, toast, fail, me: () => me, prof: () => prof, cur: () => cur, chats: () => chats, chatMeta, store, HID, hideLocal,
-    setAvatar: async v => { prof.av = v; await db.doc('users/' + me.uid).update({ av: v }); renderMe(); repaintAvatars(); await pushInfo(); },
+    setAvatar: async (v, full) => { prof.av = v; await db.doc('users/' + me.uid).update({ av: v }); renderMe(); repaintAvatars(); await pushInfo(); publishAvatar(v, full).catch(() => {}); },
+    avFull, avThumb,
     priv, okFor, audOf, ctUids,
     peers: () => { const o = []; chatMeta.forEach((m, id) => { const u = id.split('_').find(x => x !== me.uid), n = ((m || {}).names || {})[u] || ''; if (u && n) o.push({ uid: u, name: n }); }); return o.sort((x, y) => x.name.localeCompare(y.name, 'ar')); },
-    setPriv: async patch => { prof.priv = Object.assign({}, priv(), patch); await db.doc('users/' + me.uid).update({ priv: prof.priv }); await pushInfo(); presWrite(!document.hidden); },
+    setPriv: async patch => { prof.priv = Object.assign({}, priv(), patch); await db.doc('users/' + me.uid).update({ priv: prof.priv }); await pushInfo(); presWrite(!document.hidden); publishAvatar(prof.av || '', null).catch(() => {}); },
     LISTS, ARCH, LOCK, invite, inviteText, setView, delList: n => { delete LISTS[n]; lsSet('wsLists', LISTS); if (filt === 'l:' + n) filt = 'all'; renderChips(); renderList(); }, draw, open, back, setTab, jumpTo, queueMedia, sync, openUrl, getFast, ms,
     HINT, flagOn, toggleFlag, clearChat, renderList, confirmSheet,
     ensureChat: async (other, name) => { const id = [me.uid, other].sort().join('_'), ref = db.doc('chats/' + id); if (!chatMeta.has(id)) await ref.set({ members: [me.uid, other].sort(), names: { [me.uid]: prof.name, [other]: name } }, { merge: true }); return { id, ref, other, name }; },
