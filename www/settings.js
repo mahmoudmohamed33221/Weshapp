@@ -67,13 +67,19 @@
   // ---------- صورة الحساب ----------
   const AVC = ['#111111', '#d7263d', '#1fa855', '#2b7bd9', '#8b5cf6', '#f59e0b', '#0ea5a5', '#ec4899', '#64748b', '#e5e7eb'];
   const AVE = '😀 😎 🥰 😂 🤩 😴 🤓 😇 🦁 🐯 🐼 🐶 🐱 🦄 🐸 🦊 🌸 🌙 ⭐ 🔥 ⚡ 🎧 🎮 ⚽ 🚀 🌍 🍕 ☕ 💎 👑 ❤️ 💚'.split(' ');
+  // بنطلّع نسختين: مصغّرة 256 مربعة للقوائم + نسخة كاملة بنفس أبعاد الأصلية (حد أقصى 1600) للعرض الكبير
   const toAv = file => new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => { const S = 192, c = document.createElement('canvas'); c.width = c.height = S; const m = Math.min(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S); URL.revokeObjectURL(url); res('i:' + c.toDataURL('image/jpeg', 0.72)); };
+    img.onload = () => {
+      const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const m = Math.min(img.width, img.height), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+      const th = 'i:' + c.toDataURL('image/jpeg', 0.82), k = Math.min(1, 1600 / Math.max(img.width, img.height)), f = document.createElement('canvas'); f.width = Math.round(img.width * k); f.height = Math.round(img.height * k);
+      const g = f.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, f.width, f.height); URL.revokeObjectURL(url);
+      let q = .9; const tryB = () => f.toBlob(b => { if (b && b.size > 600000 && q > .5) { q -= .1; return tryB(); } res({ v: th, blob: b, w: f.width, h: f.height }); }, 'image/jpeg', q); tryB();
+    };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); }; img.src = url;
   });
-  const saveAv = async v => { try { await W.setAvatar(v); W.toast(v ? 'اتغيّرت صورتك' : 'اتشالت الصورة'); } catch (e) { W.toast('مقدرتش أحفظ الصورة'); } };
-  const pickFile = (capture, any) => { const i = document.createElement('input'); i.type = 'file'; i.accept = any ? '*/*' : 'image/*'; if (capture) i.setAttribute('capture', 'user'); i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; if (any && !/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name || '')) return W.toast('اختار ملف صورة'); try { await saveAv(await toAv(f)); } catch (e) { W.toast('الصورة دي مش مقروءة'); } }; i.click(); };
+  const saveAv = async (v, full) => { try { await W.setAvatar(v, full); W.toast(v ? 'اتغيّرت صورتك' : 'اتشالت الصورة'); } catch (e) { W.toast('مقدرتش أحفظ الصورة'); } };
+  const pickFile = (capture, any) => { const i = document.createElement('input'); i.type = 'file'; i.accept = any ? '*/*' : 'image/*'; if (capture) i.setAttribute('capture', 'user'); i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; if (any && !/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name || '')) return W.toast('اختار ملف صورة'); try { const r = await toAv(f); await saveAv(r.v, r); } catch (e) { W.toast('الصورة دي مش مقروءة'); } }; i.click(); };
   const styleEditor = () => page('صورة بخلفية ملونة', c => {
     let col = AVC[3], em = '';
     const pv = document.createElement('div'); pv.className = 'av lg lt avpv'; c.body.append(pv);
@@ -89,7 +95,7 @@
     d.addEventListener('click', e => {
       if (e.target === d) return Media.popLayer();
       const b = e.target.closest('[data-a]'); if (!b) return; Media.popLayer();
-      const a = b.dataset.a; if (a === 'cam') pickFile(true); else if (a === 'gal') pickFile(false); else if (a === 'file') pickFile(false, true); else if (a === 'view') setTimeout(() => Media.view(cur.slice(2)), 220); else if (a === 'sty') setTimeout(styleEditor, 220); else if (a === 'del') saveAv('');
+      const a = b.dataset.a; if (a === 'cam') pickFile(true); else if (a === 'gal') pickFile(false); else if (a === 'file') pickFile(false, true); else if (a === 'view') setTimeout(() => W.viewAvatar(W.me().uid), 220); else if (a === 'sty') setTimeout(styleEditor, 220); else if (a === 'del') saveAv('');
     });
     Media.pushLayer(d);
   };
