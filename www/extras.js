@@ -95,7 +95,7 @@
     const groups = [[me.uid]]; for (let i = 0; i < peers.length; i += 10) groups.push(peers.slice(i, i + 10));
     groups.forEach((g, gi) => {
       stUn.push(db.collection('statuses').where('uid', 'in', g).onSnapshot({ includeMetadataChanges: true }, s => {
-        s.docChanges().forEach(ch => { if (ch.type === 'removed') sts.delete(ch.doc.id); else sts.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data({ serverTimestamps: 'estimate' }) }); });
+        s.docChanges().forEach(ch => { if (ch.type === 'removed' || ch.doc.data().kind === 'avatar') sts.delete(ch.doc.id); else sts.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data({ serverTimestamps: 'estimate' }) }); });
         cleanOwn(); renderStatus();
       }, e => { if (e && e.code === 'permission-denied') W.toast('الحالات: انشر Rules الجديدة في Firebase'); }));
     });
@@ -473,6 +473,9 @@
         <button class="row2 bad" data-a="blk">${svg('block')}<span class="rt blk"></span></button>
       </div>`);
     const hero = v.querySelector('.hero'); hero.querySelector('.avh').replaceWith(avatar(c.name, '', c.other));
+    if (!theyBlk) { hero.querySelector('.av') && (hero.querySelector('.av').style.cursor = 'pointer'); }
+    hero.querySelector('.avh, .av') && hero.addEventListener('click', ev => { if (ev.target.closest('.av') && !theyBlk) W.viewAvatar(c.other); });
+    upAv(hero, c.other);
     hero.querySelector('h2').textContent = c.name;
     hero.querySelector('.ph').textContent = phone || (handle ? '@' + handle : '');
     hero.querySelector('.pidl').textContent = handle ? 'ID: @' + handle : '';
@@ -515,15 +518,23 @@
   // =====================================================================
   const bigAv = uid => { const v = (typeof AVOF === 'function' && AVOF(uid)) || ''; return v.startsWith('i:') ? v.slice(2) : ''; };
   W.viewPhoto = url => { if (url) Media.view(url); };
+  // عرض صورة الحساب بحجمها الكامل الأصلي (بتحمّل النسخة الكاملة، ولو مش موجودة بتعرض المصغّرة)
+  W.viewAvatar = async uid => {
+    const cur = (typeof AVOF === 'function' && AVOF(uid)) || ''; if (!cur.startsWith('i:')) return;
+    W.toast('جاري تحميل الصورة…'); let r = null; try { r = await W.avFull(uid); } catch (e) {}
+    Media.view((r && r.url) || cur.slice(2));
+  };
+  // بيبدّل الدايرة المصغّرة بالنسخة الكاملة لما تتحمّل (للكارت وصفحة البيانات)
+  const upAv = (box, uid) => { const el = box && box.querySelector('.av.pho'); if (!el) return; W.avFull(uid).then(r => { if (r && r.url && box.isConnected) el.style.backgroundImage = `url("${r.url}")`; }).catch(() => {}); };
   W.profileCard = (uid, name) => {
     const me = W.me(), id = [me.uid, uid].sort().join('_'), meta = W.chatMeta.get(id) || {}, theyBlk = !!((meta.blocked || {})[uid]);
     const ic = n => svg(n);
     const v = E('div', 'wlay pcard', `<div class="pc"><div class="pph"><div class="pa"></div><b class="pn"></b></div><div class="pbt"><button data-a="m" aria-label="رسالة">${ic('chat')}</button><button data-a="a" aria-label="اتصال صوتي">${ic('call')}</button><button data-a="v" aria-label="مكالمة فيديو">${ic('video')}</button><button data-a="i" aria-label="معلومات">${ic('info')}</button></div></div>`);
-    const a = avatar(name, 'xl', uid); v.querySelector('.pa').append(a); v.querySelector('.pn').textContent = name;
+    const a = avatar(name, 'xl', uid); v.querySelector('.pa').append(a); if (!theyBlk) upAv(v.querySelector('.pa'), uid); v.querySelector('.pn').textContent = name;
     if (theyBlk) v.querySelectorAll('[data-a=a],[data-a=v]').forEach(b => { b.disabled = true; b.classList.add('off'); });
     v.addEventListener('click', e => {
       if (e.target === v) return Media.popLayer();
-      if (e.target.closest('.pa')) { const u = theyBlk ? '' : bigAv(uid); if (u) { W.viewPhoto(u); } return; }
+      if (e.target.closest('.pa')) { if (!theyBlk) W.viewAvatar(uid); return; }
       const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const k = b.dataset.a;
       Media.popLayer();
       if (k === 'm') setTimeout(() => W.open(uid, name), 80);
